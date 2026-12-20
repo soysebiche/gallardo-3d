@@ -217,6 +217,19 @@ export function prepareStadiumModel(root: THREE.Group): StadiumModel {
       obj.castShadow = true
       obj.receiveShadow = true
     }
+    if (obj.name === 'Ground_Surround') {
+      // Keep quantized node.scale untouched; only drop the plane below the pitch.
+      obj.position.y -= 0.08
+      materialsOf(obj).forEach((material) => {
+        material.polygonOffset = true
+        material.polygonOffsetFactor = 2
+        material.polygonOffsetUnits = 2
+        material.needsUpdate = true
+      })
+    }
+    if (obj.name === 'Pitch_Grass_Preview' || obj.name === 'Goals_Preview') {
+      obj.visible = false
+    }
     if (occluderSet.has(obj.name)) occluders.push(obj)
     if (blockerSet.has(obj.name)) interiorBlockers.push(obj)
   })

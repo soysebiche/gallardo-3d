@@ -12,6 +12,7 @@ import {
   grassMaps,
   ledSponsorTexture,
   netTexture,
+  pitchMarkingTexture,
   sponsorTexture,
   tacticalBoardTexture,
   technicalAreaTexture,
@@ -119,14 +120,51 @@ function pitchQuad(length: number, width: number, y: number): THREE.BufferGeomet
 }
 
 function buildPitch(root: THREE.Group): void {
-  const grass = new THREE.Mesh(pitchQuad(PITCH_L(), PITCH_W(), 0.02), applyPbr(grassMaps(), { roughness: 0.9, metalness: 0, bumpScale: 0.045 }))
+  const grass = new THREE.Mesh(
+    pitchQuad(PITCH_L(), PITCH_W(), 0.06),
+    applyPbr(grassMaps(), {
+      roughness: 0.9,
+      metalness: 0,
+      bumpScale: 0.045,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+  )
+  grass.name = 'Pitch'
   grass.receiveShadow = true
   root.add(grass)
 
-  const apron = new THREE.Mesh(
-    pitchQuad(PITCH_L() + 12, PITCH_W() + 12, 0),
-    applyPbr(apronMaps(), { roughness: 0.95, metalness: 0, bumpScale: 0.03 }),
+  const markings = new THREE.Mesh(
+    pitchQuad(PITCH_L(), PITCH_W(), 0.09),
+    new THREE.MeshStandardMaterial({
+      map: pitchMarkingTexture(),
+      transparent: true,
+      alphaTest: 0.18,
+      roughness: 0.82,
+      metalness: 0,
+      depthWrite: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
   )
+  markings.name = 'Pitch_Markings'
+  markings.receiveShadow = true
+  root.add(markings)
+
+  const apron = new THREE.Mesh(
+    pitchQuad(PITCH_L() + 12, PITCH_W() + 12, 0.02),
+    applyPbr(apronMaps(), {
+      roughness: 0.95,
+      metalness: 0,
+      bumpScale: 0.03,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
+    }),
+  )
+  apron.name = 'Pitch_Apron'
   apron.receiveShadow = true
   root.add(apron)
 
@@ -215,7 +253,7 @@ function addTechnicalArea(root: THREE.Group): void {
     const box = new THREE.Mesh(new THREE.PlaneGeometry(9.4, 3.6), chalk)
     box.rotation.x = -Math.PI / 2
     box.rotation.z = -yawFromPitch()
-    box.position.copy(pitchToWorld(u, -HALF_W - 1.55, 0.035))
+    box.position.copy(pitchToWorld(u, -HALF_W - 1.55, 0.05))
     root.add(box)
   }
   addBox(root, 1.7, 0.08, 0.7, new THREE.MeshStandardMaterial({ color: 0xf4fbff, roughness: 0.45 }), 0, -HALF_W - 2.15, 0.78, false)
