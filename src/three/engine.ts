@@ -352,6 +352,16 @@ export class GallardoEngine {
     this.camera.position.copy(this.controls.target).add(offset)
   }
 
+  resetNorth(): void {
+    if (this.mode !== '3d' || this.firstPerson) return
+    const offset = this.camera.position.clone().sub(this.controls.target)
+    const spherical = new THREE.Spherical().setFromVector3(offset)
+    spherical.theta = 0
+    offset.setFromSpherical(spherical)
+    this.camera.position.copy(this.controls.target).add(offset)
+    this.controls.update()
+  }
+
   highlightSeat(seat: SeatRecord | null): void {
     this.world.highlight.visible = Boolean(seat)
     if (seat) this.world.highlight.position.copy(seat.position).add(new THREE.Vector3(0, 0.15, 0))

@@ -6,6 +6,9 @@ import { defaultMatchDate, limaDate, sampleSun, sunsetLabel, statusLabel, type S
 import { Vector3 } from 'three'
 import { GallardoEngine, type LightPreset } from './three/engine'
 import type { SeatRecord } from './three/world'
+import { trackEvent } from './utils/analytics'
+
+type PoiSource = 'explore_modal' | 'pin_3d' | 'nav_bar'
 
 const PRESETS: Array<{ id: LightPreset; label: string }> = [
   { id: 'dia', label: 'Día' },
@@ -196,6 +199,7 @@ export default function App() {
   }
 
   const applyPreset = (next: LightPreset) => {
+    trackEvent('lighting_mode_change', { mode: next })
     setPreset(next)
     engineRef.current?.setPreset(next)
     const current = engineRef.current?.getDateTime()
@@ -203,7 +207,8 @@ export default function App() {
     refreshSun(seat, date, current?.minutes ?? minutes)
   }
 
-  const goPoi = (next: Poi) => {
+  const goPoi = (next: Poi, source: PoiSource) => {
+    trackEvent('poi_select', { poi_id: next.id, poi_name: next.name, source })
     setPoiId(next.id)
     setSeat(null)
     engineRef.current?.highlightSeat(null)
@@ -217,6 +222,16 @@ export default function App() {
   const viewSeat = (walk: boolean) => {
     const next = currentSeat()
     if (!next) return
+    if (!walk) {
+      trackEvent('seat_view_click', {
+        tribuna: next.tribuna,
+        sector: next.sector,
+        fila: next.fila,
+        asiento: next.asiento,
+      })
+    } else {
+      trackEvent('walk_mode_toggle', { enabled: true })
+    }
     setSeat(next)
     setPoiId('')
     engineRef.current?.highlightSeat(next)
@@ -247,6 +262,7 @@ export default function App() {
       firstPerson,
     })
     const result = await copyShareUrl(url)
+    trackEvent('share_click', { method: result })
     showToast(result === 'failed' ? 'No se pudo copiar el enlace' : 'Enlace copiado con tu vista actual')
   }
 
@@ -255,18 +271,19 @@ export default function App() {
     ambienceRef.current.setMatchday(matchday)
     ambienceRef.current.setInsideBowl(engineRef.current?.isInsideBowl() ?? true)
     setAmbience(on)
+    trackEvent('audio_toggle', { enabled: on })
   }
 
   const toggleMatchday = () => {
-    setMatchday((on) => {
-      const next = !on
-      engineRef.current?.setMatchday(next)
-      ambienceRef.current.setMatchday(next)
-      return next
-    })
+    const next = !matchday
+    engineRef.current?.setMatchday(next)
+    ambienceRef.current.setMatchday(next)
+    setMatchday(next)
+    trackEvent('matchday_toggle', { enabled: next })
   }
 
   const enterWalk = (spotId?: string) => {
+    if (!firstPerson) trackEvent('walk_mode_toggle', { enabled: true })
     const spot = WALK_SPOTS.find((item) => item.id === spotId) ?? WALK_SPOTS[3]
     engineRef.current?.teleportFirstPerson(spot.u, spot.v, spot.lookU, spot.lookV, spot.lookY)
     setFirstPerson(true)
@@ -306,7 +323,7 @@ export default function App() {
             ref={(el) => { pinRefs.current[item.id] = el }}
             className="pin"
             style={{ display: 'none' }}
-            onClick={() => goPoi(item)}
+            onClick={() => goPoi(item, 'pin_3d')}
             aria-label={item.name}
           >
             {item.n}
@@ -335,7 +352,11 @@ export default function App() {
           </button>
           <button className={matchday ? 'on' : ''} onClick={toggleMatchday}>{matchday ? 'Hinchada' : 'Día de partido'}</button>
           <button onClick={() => void share()}>Compartir</button>
-          <button onClick={() => setPinsOn((v) => !v)}>{pinsOn ? 'Pines' : 'Sin pines'}</button>
+          <button onClick={() => {
+            const next = !pinsOn
+            setPinsOn(next)
+            trackEvent('pins_toggle', { enabled: next })
+          }}>{pinsOn ? 'Pines' : 'Sin pines'}</button>
         </div>
       </header>
 
@@ -360,9 +381,20 @@ export default function App() {
 
       {!firstPerson && !tourOn && (
         <div className="bottom-actions">
-          <button className="primary" onClick={() => setModal('explora')}>Explora el Gallardo</button>
-          <button onClick={() => setModal('butaca')}>Mi butaca</button>
-          <button onClick={() => { setTourOn(true); setTourPlaying(true); setTourIndex(0) }}>Visita guiada</button>
+          <button className="primary" onClick={() => {
+            setModal('explora')
+            trackEvent('explore_open')
+          }}>Explora el Gallardo</button>
+          <button onClick={() => {
+            setModal('butaca')
+            trackEvent('seat_selector_open')
+          }}>Mi butaca</button>
+          <button onClick={() => {
+            setTourOn(true)
+            setTourPlaying(true)
+            setTourIndex(0)
+            trackEvent('guided_tour_toggle', { action: 'start' })
+          }}>Visita guiada</button>
           <button onClick={() => enterWalk('borde')}>Caminar</button>
         </div>
       )}
@@ -373,13 +405,33 @@ export default function App() {
           <button onClick={() => setTourPlaying((v) => !v)}>{tourPlaying ? 'Pausa' : 'Seguir'}</button>
           <button onClick={() => setTourIndex((i) => (i + 1) % TOUR_IDS.length)}>Siguiente</button>
           <p>{POIS.find((item) => item.id === TOUR_IDS[tourIndex])?.name}</p>
-          <button onClick={() => { setTourOn(false); setTourPlaying(false) }}>Salir</button>
+          <button onClick={() => {
+            setTourOn(false)
+            setTourPlaying(false)
+            trackEvent('guided_tour_toggle', { action: 'stop' })
+          }}>Salir</button>
         </div>
       )}
 
       {!firstPerson && (
         <div className="hud">
-          <div className="compass glass" title="Norte verdadero">
+          <div
+            className="compass glass"
+            title="Norte verdadero"
+            role="button"
+            tabIndex={0}
+            aria-label="Restablecer norte"
+            onClick={() => {
+              engineRef.current?.resetNorth()
+              trackEvent('compass_reset')
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              engineRef.current?.resetNorth()
+              trackEvent('compass_reset')
+            }}
+          >
             <small>N</small>
             <div className="needle" ref={needleRef} />
           </div>
@@ -390,10 +442,13 @@ export default function App() {
               const next = viewMode === '3d' ? '2d' : '3d'
               engineRef.current?.setViewMode(next)
               setViewMode(next)
+              trackEvent('camera_mode_toggle', { mode: next })
             }}>{viewMode === '3d' ? '2D' : '3D'}</button>
             <button onClick={() => {
-              if (!document.fullscreenElement) void document.documentElement.requestFullscreen()
+              const enabled = !document.fullscreenElement
+              if (enabled) void document.documentElement.requestFullscreen()
               else void document.exitFullscreen()
+              trackEvent('fullscreen_toggle', { enabled })
             }} aria-label="Pantalla completa">⛶</button>
           </div>
           <div className="orbit">
@@ -409,7 +464,11 @@ export default function App() {
 
       {firstPerson && (
         <>
-          <button className="walk-exit glass" onClick={() => { engineRef.current?.exitFirstPerson(); setFirstPerson(false) }}>
+          <button className="walk-exit glass" onClick={() => {
+            engineRef.current?.exitFirstPerson()
+            setFirstPerson(false)
+            trackEvent('walk_mode_toggle', { enabled: false })
+          }}>
             Salir de primera persona
           </button>
           <div className="walk-pills">
@@ -470,7 +529,10 @@ export default function App() {
                 </header>
                 <div className="tabs">
                   {(['Todo', 'Exterior', 'Dentro', 'Césped', 'Gradas'] as const).map((item) => (
-                    <button key={item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)}>{item}</button>
+                    <button key={item} className={tab === item ? 'active' : ''} onClick={() => {
+                      setTab(item)
+                      trackEvent('explore_tab_change', { tab: item })
+                    }}>{item}</button>
                   ))}
                 </div>
                 <div className="explore">
@@ -478,12 +540,17 @@ export default function App() {
                     <div className="kicker">{poi.category}</div>
                     <h3>{poi.n}. {poi.name}</h3>
                     <p>{poi.blurb}</p>
-                    <button className="primary" onClick={() => goPoi(poi)}>Elegir la zona</button>
-                    <button onClick={() => { setModal(null); setTourOn(true); setTourPlaying(true) }}>Visita guiada</button>
+                    <button className="primary" onClick={() => goPoi(poi, 'explore_modal')}>Elegir la zona</button>
+                    <button onClick={() => {
+                      setModal(null)
+                      setTourOn(true)
+                      setTourPlaying(true)
+                      trackEvent('guided_tour_toggle', { action: 'start' })
+                    }}>Visita guiada</button>
                   </div>
                   <div className="poi-grid">
                     {filteredPois.map((item) => (
-                      <button key={item.id} onClick={() => goPoi(item)}>
+                      <button key={item.id} onClick={() => goPoi(item, 'explore_modal')}>
                         <b>{item.n}</b>
                         <span>{item.name}</span>
                       </button>
@@ -578,6 +645,7 @@ export default function App() {
                   <div className="timeline-labels"><span>10:00</span><span>14:30</span><span>19:00</span></div>
                 </div>
                 <button className="primary" onClick={() => {
+                  trackEvent('sun_simulator_apply', { date, time: minutesLabel(minutes), sun_state: sunStatus })
                   engineRef.current?.setDateTime(date, minutes)
                   const current = engineRef.current?.getDateTime()
                   if (current) setPreset(current.preset)
@@ -654,7 +722,12 @@ function SeatMap({ sectorId, onPick }: { sectorId: string; onPick: (id: string) 
               d={item.d}
               fill={item.fill}
               className={`sector ${sectorId === item.id ? 'active' : ''} ${item.closed ? 'closed' : ''}`}
-              onClick={() => { if (!item.closed) onPick(item.id) }}
+              onClick={() => {
+                if (item.closed) return
+                const next = SECTORS.find((sector) => sector.id === item.id)
+                if (next) trackEvent('seat_map_select', { tribuna: next.tribuna, sector: next.name })
+                onPick(item.id)
+              }}
             />
             {item.label && (
               <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" fill="#04202c" fontSize="8" pointerEvents="none">

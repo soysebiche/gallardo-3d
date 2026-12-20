@@ -136,6 +136,7 @@ button { cursor: pointer; }
   display: grid;
   place-items: center;
   position: relative;
+  cursor: pointer;
 }
 .compass .needle {
   position: absolute;
