@@ -41,12 +41,76 @@ function groundWithHoles(): THREE.BufferGeometry {
   return new THREE.ShapeGeometry(shape, 48)
 }
 
-function blocked(x: number, z: number): boolean {
-  if (pointInRing(x, z, geometry.rioWater) || pointInRing(x, z, geometry.leisure)) return true
-  if (Math.hypot(x, z) < 118) return true
-  if (x < -20 && x > -120 && z < 30 && z > -110) return true
-  if (z > 20 && z < 190 && x > -170 && x < 55) return true
+function distToSegment(x: number, z: number, ax: number, az: number, bx: number, bz: number): number {
+  const dx = bx - ax
+  const dz = bz - az
+  const len2 = dx * dx + dz * dz || 1
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / len2))
+  return Math.hypot(x - (ax + dx * t), z - (az + dz * t))
+}
+
+function nearPolyline(x: number, z: number, pts: number[][], radius: number): boolean {
+  for (let i = 0; i < pts.length - 1; i++) {
+    if (distToSegment(x, z, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]) < radius) return true
+  }
   return false
+}
+
+function inRiverBed(x: number, z: number, margin = 8): boolean {
+  if (pointInRing(x, z, geometry.rioWater)) return true
+  return x > -175 - margin && x < 58 + margin && z > 22 - margin && z < 192 + margin
+}
+
+function inStadiumFootprint(x: number, z: number, margin = 10): boolean {
+  if (Math.hypot(x, z) < 112 + margin) return true
+  if (pointInRing(x, z, geometry.leisure) || pointInRing(x, z, geometry.standsOuter)) return true
+  return false
+}
+
+function inParkingLot(x: number, z: number, margin = 2): boolean {
+  return x > -107.3 - margin && x < -31.2 + margin && z > -97.8 - margin && z < 17.8 + margin
+}
+
+function onBridgeOrRoad(x: number, z: number, margin = 10): boolean {
+  if (x > 148 - margin && x < 230 + margin && z > 36 - margin && z < 172 + margin) return true
+  if (x > -40 - margin && x < 185 + margin && z < -118 + margin && z > -235 - margin) return true
+  const roads = [
+    ...geometry.viaEvitamiento.map((way) => way.pts),
+    ...geometry.lineaAmarilla.map((way) => way.pts),
+    ...geometry.moralesDuarez.map((way) => way.pts),
+    ...geometry.puenteEjercito.map((way) => way.pts),
+  ]
+  return roads.some((pts) => nearPolyline(x, z, pts, margin))
+}
+
+function blocked(x: number, z: number, margin = 10): boolean {
+  if (inStadiumFootprint(x, z, margin)) return true
+  if (inParkingLot(x, z, margin)) return true
+  if (inRiverBed(x, z, margin)) return true
+  if (onBridgeOrRoad(x, z, margin)) return true
+  return false
+}
+
+function treeBlocked(x: number, z: number): boolean {
+  if (Math.hypot(x, z) < 98) return true
+  if (pointInRing(x, z, geometry.standsOuter)) return true
+  if (inParkingLot(x, z, 1.5)) return true
+  if (inRiverBed(x, z, 10)) return true
+  if (onBridgeOrRoad(x, z, 8)) return true
+  return false
+}
+
+function footprintClear(x: number, z: number, w: number, d: number): boolean {
+  const hx = w * 0.55
+  const hz = d * 0.55
+  const samples: Array<[number, number]> = [
+    [x, z],
+    [x - hx, z - hz],
+    [x + hx, z - hz],
+    [x - hx, z + hz],
+    [x + hx, z + hz],
+  ]
+  return samples.every(([sx, sz]) => !blocked(sx, sz, 12))
 }
 
 function addContact(root: THREE.Object3D, x: number, y: number, z: number, sx: number, sz: number): void {
@@ -80,7 +144,7 @@ export function buildUrbanContext(root: THREE.Group): void {
 
   const valley = new THREE.Mesh(
     new THREE.PlaneGeometry(280, 240),
-    applyPbrMaps(gravelMaps(), { roughness: 0.95, bumpScale: 0.1 }),
+    applyPbrMaps(gravelMaps(), { roughness: 0.96, bumpScale: 0.1, color: 0x6a6254 }),
   )
   valley.rotation.x = -Math.PI / 2
   valley.position.set(-58, -19.35, 112)
@@ -112,13 +176,15 @@ export function buildUrbanContext(root: THREE.Group): void {
       const r = 148 + ((i * 7 + paletteIndex * 3) % 9) * 14
       const x = Math.cos(ang) * r
       const z = Math.sin(ang) * r
-      if (blocked(x, z)) continue
+      const w = 10 + (i % 4) * 2.1
+      const d = 8.5 + (i % 3) * 1.8
+      if (!footprintClear(x, z, w, d)) continue
       spots.push({
         x,
         z,
         h: 8 + ((i + paletteIndex) % 5) * 3.1,
-        w: 10 + (i % 4) * 2.1,
-        d: 8.5 + (i % 3) * 1.8,
+        w,
+        d,
         rot: ang * 0.4,
       })
     }
@@ -138,40 +204,40 @@ export function buildUrbanContext(root: THREE.Group): void {
     root.add(mesh)
   })
 
-  const foliage = applyPbrMaps(foliageMaps(), { roughness: 0.84, bumpScale: 0.08, color: 0xffffff })
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 0.9 })
+  const foliage = applyPbrMaps(foliageMaps(), { roughness: 0.88, bumpScale: 0.1, color: 0x93a06e })
+  const foliageB = applyPbrMaps(foliageMaps(), { roughness: 0.9, bumpScale: 0.1, color: 0x6d7850 })
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5a4128, roughness: 0.92 })
   const treeSpots: Array<{ x: number; z: number; s: number; palm: boolean }> = []
 
-  for (let i = 0; i < 28; i++) {
-    const t = i / 27
-    const x = -118 + (i % 2) * 8
-    const z = -96 + t * 120
-    treeSpots.push({ x, z, s: 0.9 + (i % 4) * 0.12, palm: i % 5 === 0 })
+  const tryTree = (x: number, z: number, s: number, palm: boolean) => {
+    if (treeBlocked(x, z)) return
+    treeSpots.push({ x, z, s, palm })
   }
-  for (let i = 0; i < 22; i++) {
-    const t = i / 21
-    treeSpots.push({
-      x: -140 + t * 170,
-      z: 48 + Math.sin(t * 7) * 6,
-      s: 0.85 + (i % 3) * 0.14,
-      palm: i % 4 === 0,
-    })
+
+  for (let i = 0; i < 16; i++) {
+    const t = i / 15
+    tryTree(-114.5, -94 + t * 104, 0.92 + (i % 4) * 0.1, i % 5 === 0)
   }
-  for (let i = 0; i < 36; i++) {
-    const t = i / 35
-    const x = -80 + t * 200
-    const z = 92 + Math.sin(t * 9) * 10
-    if (!pointInRing(x, z, geometry.rioWater)) {
-      treeSpots.push({ x, z, s: 0.9 + (i % 4) * 0.1, palm: i % 3 === 0 })
-    }
+  for (let i = 0; i < 8; i++) {
+    tryTree(-104 + i * 8.2, -102.5, 0.88 + (i % 3) * 0.08, false)
+  }
+  for (let i = 0; i < 18; i++) {
+    const ang = -0.9 + (i / 17) * 1.7
+    const r = 132 + (i % 3) * 7
+    tryTree(Math.cos(ang) * r - 18, Math.sin(ang) * r - 8, 0.9 + (i % 4) * 0.11, i % 4 === 0)
+  }
+  for (let i = 0; i < 14; i++) {
+    const t = i / 13
+    tryTree(-150 + t * 90, 208 + Math.sin(t * 5) * 4, 0.86 + (i % 3) * 0.1, i % 3 === 0)
   }
 
   const ficus = treeSpots.filter((t) => !t.palm)
   const palms = treeSpots.filter((t) => t.palm)
   if (ficus.length) {
     const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.28, 2.3, 6), trunkMat, ficus.length)
-    const crowns = new THREE.InstancedMesh(new THREE.SphereGeometry(1.45, 8, 6), foliage, ficus.length)
-    const crownsB = new THREE.InstancedMesh(new THREE.SphereGeometry(1.05, 7, 5), foliage, ficus.length)
+    const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.85, 1), foliage, ficus.length)
+    const crownsB = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.28, 0), foliageB, ficus.length)
+    const crownsC = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.98, 0), foliage, ficus.length)
     trunks.castShadow = true
     crowns.castShadow = true
     ficus.forEach((tree, i) => {
@@ -183,20 +249,27 @@ export function buildUrbanContext(root: THREE.Group): void {
       dummy.position.set(tree.x, 2.55 * tree.s, tree.z)
       dummy.updateMatrix()
       crowns.setMatrixAt(i, dummy.matrix)
-      dummy.position.set(tree.x + 0.4 * tree.s, 2.25 * tree.s, tree.z - 0.2 * tree.s)
-      dummy.scale.setScalar(tree.s * 0.92)
+      dummy.position.set(tree.x + 0.55 * tree.s, 2.15 * tree.s, tree.z - 0.28 * tree.s)
+      dummy.rotation.set(0.2, i * 0.4, 0.1)
+      dummy.scale.set(tree.s * 1.05, tree.s * 0.78, tree.s * 0.92)
       dummy.updateMatrix()
       crownsB.setMatrixAt(i, dummy.matrix)
+      dummy.position.set(tree.x - 0.42 * tree.s, 2.35 * tree.s, tree.z + 0.34 * tree.s)
+      dummy.rotation.set(-0.15, i * 0.7, 0.2)
+      dummy.scale.setScalar(tree.s * 0.86)
+      dummy.updateMatrix()
+      crownsC.setMatrixAt(i, dummy.matrix)
     })
     trunks.instanceMatrix.needsUpdate = true
     crowns.instanceMatrix.needsUpdate = true
     crownsB.instanceMatrix.needsUpdate = true
-    root.add(trunks, crowns, crownsB)
+    crownsC.instanceMatrix.needsUpdate = true
+    root.add(trunks, crowns, crownsB, crownsC)
   }
   if (palms.length) {
     const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.2, 4.4, 6), trunkMat, palms.length)
-    const frondMat = applyPbrMaps(foliageMaps(), { roughness: 0.8, color: 0xd8f0c8, side: THREE.DoubleSide })
-    const fronds = new THREE.InstancedMesh(new THREE.ConeGeometry(1.7, 0.55, 7), frondMat, palms.length)
+    const frondMat = applyPbrMaps(foliageMaps(), { roughness: 0.86, color: 0x7d8a58, side: THREE.DoubleSide })
+    const fronds = new THREE.InstancedMesh(new THREE.ConeGeometry(2.15, 0.7, 7), frondMat, palms.length)
     trunks.castShadow = true
     palms.forEach((tree, i) => {
       dummy.position.set(tree.x, 2.1 * tree.s, tree.z)
@@ -217,16 +290,17 @@ export function buildUrbanContext(root: THREE.Group): void {
   const carColors = [0x1f2933, 0xe8eef2, 0x9b1c1c, 0x1d4e89, 0xb8c0c6, 0x0f766e, 0xf4f1ea]
   const carSpots: Array<{ x: number; z: number; rot: number; color: number }> = []
   const parkingYaw = Math.atan2(-0.5, -0.86)
-  for (let row = 0; row < 4; row++) {
-    for (let col = 0; col < 9; col++) {
-      const x = -98 + row * 14.5
-      const z = -86 + col * 10.4
-      if (x > -40 && z > -20) continue
+  const lot = { x0: -103.2, x1: -36.4, z0: -93.4, z1: 13.2 }
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 8; col++) {
+      const x = -96.5 + row * 18.5
+      const z = -86.5 + col * 12.2
+      if (x < lot.x0 || x > lot.x1 || z < lot.z0 || z > lot.z1) continue
       carSpots.push({
         x,
         z,
         rot: parkingYaw + (row % 2 === 0 ? 0 : Math.PI),
-        color: carColors[(row * 9 + col) % carColors.length],
+        color: carColors[(row * 8 + col) % carColors.length],
       })
     }
   }

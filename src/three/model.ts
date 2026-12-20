@@ -155,7 +155,6 @@ export function prepareStadiumModel(root: THREE.Group): StadiumModel {
     if (!(obj instanceof THREE.Mesh)) return
     materialsOf(obj).forEach((material) => {
       prepareMaterial(material)
-      if (material.name === 'Rio_Water') obj.visible = false
     })
     if (obj.name === 'Occidente_Parking_Cars' || obj.parent?.name === 'Occidente_Parking_Cars') {
       obj.visible = false

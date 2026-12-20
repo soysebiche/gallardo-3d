@@ -418,10 +418,10 @@ export class GallardoEngine {
       this.renderer.toneMappingExposure = 0.98
     } else if (this.preset === 'dia') {
       this.sun.color.set('#fff6e4')
-      this.sun.intensity = 2.55
+      this.sun.intensity = 2.35
       this.hemi.color.set('#c9ecff')
       this.hemi.groundColor.set('#8a7358')
-      this.renderer.toneMappingExposure = 0.9
+      this.renderer.toneMappingExposure = 0.78
     } else {
       this.sun.color.set('#ffe2b8')
       this.sun.intensity = 2.15
@@ -429,8 +429,8 @@ export class GallardoEngine {
       this.hemi.groundColor.set('#8a7358')
       this.renderer.toneMappingExposure = 0.94
     }
-    this.hemi.intensity = 0.62
-    this.ambient.intensity = 0.1
+    this.hemi.intensity = this.preset === 'dia' ? 0.46 : 0.56
+    this.ambient.intensity = this.preset === 'dia' ? 0.05 : 0.08
     this.sun.intensity *= 0.35 + alt
     if (night) {
       this.sun.intensity = 0.06

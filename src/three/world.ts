@@ -592,7 +592,8 @@ function buildSurroundings(root: THREE.Group): { water: THREE.Mesh; uniforms: { 
       uTime: uniforms.uTime,
       uBump: { value: bump },
     },
-    transparent: true,
+    transparent: false,
+    fog: false,
     vertexShader: `
       varying vec2 vUv;
       varying vec3 vWorld;
@@ -618,23 +619,25 @@ function buildSurroundings(root: THREE.Group): { water: THREE.Mesh; uniforms: { 
         float n = texture2D(uBump, vUv * 6.0 + vec2(uTime * 0.025, uTime * 0.018)).r;
         float n2 = texture2D(uBump, vUv * 11.0 - vec2(uTime * 0.03, uTime * 0.012)).g;
         float wave = sin(vWorld.x * 0.18 + uTime * 1.5) * 0.5 + 0.5;
-        vec3 deep = vec3(0.05, 0.10, 0.09);
-        vec3 shallow = vec3(0.12, 0.20, 0.18);
-        vec3 col = mix(deep, shallow, wave * 0.28 + n * 0.22 + n2 * 0.12);
+        vec3 deep = vec3(0.045, 0.078, 0.068);
+        vec3 shallow = vec3(0.09, 0.13, 0.11);
+        vec3 silt = vec3(0.10, 0.09, 0.07);
+        vec3 col = mix(deep, shallow, wave * 0.22 + n * 0.18);
+        col = mix(col, silt, n2 * 0.16);
         vec3 viewDir = normalize(cameraPosition - vWorld);
-        vec3 nrm = normalize(vec3((n - 0.5) * 0.35, 1.0, (n2 - 0.5) * 0.35));
-        float fres = pow(1.0 - max(dot(viewDir, nrm), 0.0), 2.6);
-        vec3 sky = vec3(0.42, 0.54, 0.60);
-        col = mix(col, sky, fres * 0.28);
-        float spec = pow(max(dot(reflect(-viewDir, nrm), normalize(vec3(0.3, 0.8, 0.2))), 0.0), 48.0);
-        col += spec * 0.22;
-        gl_FragColor = vec4(col, 0.96);
+        vec3 nrm = normalize(vec3((n - 0.5) * 0.42, 1.0, (n2 - 0.5) * 0.42));
+        float fres = pow(1.0 - max(dot(viewDir, nrm), 0.0), 3.2);
+        vec3 sky = vec3(0.18, 0.24, 0.26);
+        col = mix(col, sky, fres * 0.12);
+        float spec = pow(max(dot(reflect(-viewDir, nrm), normalize(vec3(0.3, 0.8, 0.2))), 0.0), 64.0);
+        col += spec * 0.08;
+        gl_FragColor = vec4(col, 1.0);
       }
     `,
   })
   const water = new THREE.Mesh(new THREE.ShapeGeometry(riverShape), waterMat)
   water.rotation.x = -Math.PI / 2
-  water.position.y = -18.58
+  water.position.y = -18.46
   root.add(water)
 
   const asphalt = applyPbr(asphaltMaps(), { roughness: 0.9, bumpScale: 0.05 })
@@ -703,6 +706,15 @@ export function buildWorld(): WorldHandles {
     interiors,
     attachModel: (model) => {
       root.add(model)
+      model.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
+        if (!mats.some((material) => material.name === 'Rio_Water')) return
+        obj.material = surroundings.water.material
+        obj.visible = true
+        obj.position.y -= 0.22
+        obj.renderOrder = 2
+      })
     },
   }
 

@@ -370,7 +370,7 @@ export function foliageMaps(): PbrMaps {
   const albedo = paintRgb(256, 256, (x, y) => {
     const n = fbm(x * 0.08, y * 0.08, 141, 4)
     const clump = fbm(x * 0.03, y * 0.03, 142, 3)
-    return [28 + n * 22 + clump * 10, 78 + n * 46 + clump * 18, 30 + n * 16]
+    return [22 + n * 12 + clump * 6, 48 + n * 22 + clump * 10, 24 + n * 10]
   })
   const roughness = grayCanvas(128, 128, (x, y) => 0.78 + fbm(x * 0.1, y * 0.1, 143) * 0.12)
   const bump = grayCanvas(128, 128, (x, y) => 0.4 + fbm(x * 0.16, y * 0.16, 144) * 0.3)
@@ -747,20 +747,9 @@ export function upgradeStadiumMaterials(root: THREE.Object3D): void {
       return
     }
     const mats = materialsOf(obj)
-    const hideWater = mats.some((m) => m.name === 'Rio_Water')
-    if (hideWater && mats.length === 1) {
-      obj.visible = false
-      return
-    }
     ensureWorldBoxUVs(obj, SEAT_MESHES.has(obj.name) ? 0.55 : obj.name.includes('Roof') ? 2.4 : 3.6)
     const next = mats.map((material) => upgradeOne(obj, material))
     obj.material = Array.isArray(obj.material) ? next : next[0]
-    if (hideWater) {
-      const current = materialsOf(obj)
-      current.forEach((material) => {
-        if (material.name === 'Rio_Water') obj.visible = false
-      })
-    }
   })
 }
 
