@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { POIS, SECTORS, TOUR_IDS, TRIBUNAS, type Poi } from './data/catalog'
+import { POIS, SECTORS, TOUR_IDS, TRIBUNAS, WALK_SPOTS, type Poi } from './data/catalog'
 import { StadiumAmbience } from './lib/audio'
-import { readShareState, writeShareState } from './lib/share'
+import { copyShareUrl, readShareState, writeShareState, type LightId, type TribunaId } from './lib/share'
 import { defaultMatchDate, limaDate, sampleSun, sunsetLabel, statusLabel, type SunStatus } from './lib/sun'
 import { Vector3 } from 'three'
 import { GallardoEngine, type LightPreset } from './three/engine'
@@ -43,14 +43,19 @@ export default function App() {
   const [date, setDate] = useState(shared.date || defaultMatchDate())
   const [minutes, setMinutes] = useState(shared.minutes ?? 16 * 60)
   const [ambience, setAmbience] = useState(false)
-  const [matchday, setMatchday] = useState(Boolean(shared.matchday))
+  const [matchday, setMatchday] = useState(shared.matchday === true)
   const [contextOpen, setContextOpen] = useState(() => window.innerWidth > 720)
   const [toast, setToast] = useState('')
   const [modal, setModal] = useState<'explora' | 'butaca' | 'sol' | null>(null)
   const [tab, setTab] = useState<'Todo' | Poi['category']>('Todo')
   const [poiId, setPoiId] = useState(shared.poi || 'aerea')
   const [pinsOn, setPinsOn] = useState(true)
-  const [tribuna, setTribuna] = useState<(typeof TRIBUNAS)[number]>('Occidente')
+  const tribunaFromShare = (value?: TribunaId): (typeof TRIBUNAS)[number] => {
+    if (value === 'oriente') return 'Oriente'
+    if (value === 'popular') return 'Popular'
+    return 'Occidente'
+  }
+  const [tribuna, setTribuna] = useState<(typeof TRIBUNAS)[number]>(tribunaFromShare(shared.tribuna))
   const [sectorId, setSectorId] = useState(shared.sector || 'occidente-b')
   const [fila, setFila] = useState(shared.fila || 4)
   const [asiento, setAsiento] = useState(shared.asiento || 8)
@@ -92,10 +97,32 @@ export default function App() {
       minutes,
     )
     engineRef.current = engine
+    if (shared.date || shared.minutes != null) {
+      engine.setDateTime(date, minutes, shared.preset as LightId | undefined)
+    }
     engine.setPreset(preset)
+    if (shared.minutes != null) engine.setDateTime(date, shared.minutes, preset)
     if (shared.matchday) engine.setMatchday(true)
-    if (shared.cam) engine.restoreCamera(shared.cam)
-    if (shared.poi) {
+    ambienceRef.current.setMatchday(Boolean(shared.matchday))
+    if (shared.sector) {
+      const restored = engine.findSeat(shared.sector, shared.fila || 4, shared.asiento || 8)
+        ?? engine.findSeat(shared.sector, 1, 1)
+        if (restored) {
+        setSeat(restored)
+        setPoiId('')
+        setTribuna(restored.tribuna === 'Oriente' ? 'Oriente' : restored.tribuna === 'Popular' ? 'Popular' : 'Occidente')
+        engine.highlightSeat(restored)
+        if (shared.firstPerson) {
+          engine.enterFirstPerson(restored.eye)
+          setFirstPerson(true)
+        } else {
+          engine.flyToSeat(restored)
+        }
+      }
+    } else if (shared.firstPerson) {
+      engine.enterFirstPerson()
+      setFirstPerson(true)
+    } else if (shared.poi) {
       const found = POIS.find((item) => item.id === shared.poi)
       if (found) engine.flyToPoi(found)
     }
@@ -117,6 +144,14 @@ export default function App() {
   useEffect(() => {
     engineRef.current?.setPinsVisible(pinsOn)
   }, [pinsOn])
+
+  useEffect(() => {
+    if (!ambience) return
+    const id = window.setInterval(() => {
+      ambienceRef.current.setInsideBowl(engineRef.current?.isInsideBowl() ?? true)
+    }, 700)
+    return () => window.clearInterval(id)
+  }, [ambience])
 
   useEffect(() => {
     if (!tourOn || !tourPlaying) return
@@ -150,7 +185,7 @@ export default function App() {
 
   const showToast = (text: string) => {
     setToast(text)
-    window.setTimeout(() => setToast(''), 2200)
+    window.setTimeout(() => setToast(''), 2800)
   }
 
   const applyPreset = (next: LightPreset) => {
@@ -190,29 +225,28 @@ export default function App() {
   }
 
   const share = async () => {
-    const engine = engineRef.current
+    const current = engineRef.current?.getDateTime()
+    const tribunaId: TribunaId = tribuna === 'Oriente' ? 'oriente' : tribuna === 'Popular' ? 'popular' : 'occidente'
     const url = writeShareState({
-      preset,
-      date,
-      minutes,
-      poi: poiId || undefined,
+      preset: current?.preset ?? preset,
+      date: current?.dateIso ?? date,
+      minutes: current?.minutes ?? minutes,
+      matchday,
+      poi: seat ? undefined : poiId || undefined,
+      tribuna: seat ? tribunaId : undefined,
       sector: seat?.sectorId,
       fila: seat?.fila,
       asiento: seat?.asiento,
-      cam: engine?.getCameraToken(),
-      mode: firstPerson ? 'caminar' : viewMode,
-      matchday,
+      firstPerson,
     })
-    try {
-      await navigator.clipboard.writeText(url)
-      showToast('Enlace copiado')
-    } catch {
-      showToast('No se pudo copiar el enlace')
-    }
+    const result = await copyShareUrl(url)
+    showToast(result === 'failed' ? 'No se pudo copiar el enlace' : 'Enlace copiado con tu vista actual')
   }
 
   const toggleAmbience = async () => {
     const on = await ambienceRef.current.toggle()
+    ambienceRef.current.setMatchday(matchday)
+    ambienceRef.current.setInsideBowl(engineRef.current?.isInsideBowl() ?? true)
     setAmbience(on)
   }
 
@@ -220,8 +254,18 @@ export default function App() {
     setMatchday((on) => {
       const next = !on
       engineRef.current?.setMatchday(next)
+      ambienceRef.current.setMatchday(next)
       return next
     })
+  }
+
+  const enterWalk = (spotId?: string) => {
+    const spot = WALK_SPOTS.find((item) => item.id === spotId) ?? WALK_SPOTS[3]
+    engineRef.current?.teleportFirstPerson(spot.u, spot.v, spot.lookU, spot.lookV, spot.lookY)
+    setFirstPerson(true)
+    setSeat(null)
+    setPoiId('')
+    setModal(null)
   }
 
   const openSun = () => {
@@ -279,7 +323,9 @@ export default function App() {
           ))}
         </div>
         <div className="top-actions">
-          <button className={ambience ? 'on' : ''} onClick={() => void toggleAmbience()}>Ambiente</button>
+          <button className={ambience ? 'on' : ''} onClick={() => void toggleAmbience()} aria-pressed={ambience}>
+            {ambience ? 'Ambiente · on' : 'Ambiente'}
+          </button>
           <button className={matchday ? 'on' : ''} onClick={toggleMatchday}>{matchday ? 'Hinchada' : 'Día de partido'}</button>
           <button onClick={() => void share()}>Compartir</button>
           <button onClick={() => setPinsOn((v) => !v)}>{pinsOn ? 'Pines' : 'Sin pines'}</button>
@@ -310,6 +356,7 @@ export default function App() {
           <button className="primary" onClick={() => setModal('explora')}>Explora el Gallardo</button>
           <button onClick={() => setModal('butaca')}>Mi butaca</button>
           <button onClick={() => { setTourOn(true); setTourPlaying(true); setTourIndex(0) }}>Visita guiada</button>
+          <button onClick={() => enterWalk('borde')}>Caminar</button>
         </div>
       )}
 
@@ -323,39 +370,46 @@ export default function App() {
         </div>
       )}
 
-      <div className="hud">
-        <div className="compass glass" title="Norte verdadero">
-          <small>N</small>
-          <div className="needle" ref={needleRef} />
+      {!firstPerson && (
+        <div className="hud">
+          <div className="compass glass" title="Norte verdadero">
+            <small>N</small>
+            <div className="needle" ref={needleRef} />
+          </div>
+          <div className="hud-col">
+            <button onClick={() => engineRef.current?.zoomBy(1.2)} aria-label="Acercar">+</button>
+            <button onClick={() => engineRef.current?.zoomBy(0.8)} aria-label="Alejar">−</button>
+            <button onClick={() => {
+              const next = viewMode === '3d' ? '2d' : '3d'
+              engineRef.current?.setViewMode(next)
+              setViewMode(next)
+            }}>{viewMode === '3d' ? '2D' : '3D'}</button>
+            <button onClick={() => {
+              if (!document.fullscreenElement) void document.documentElement.requestFullscreen()
+              else void document.exitFullscreen()
+            }} aria-label="Pantalla completa">⛶</button>
+          </div>
+          <div className="orbit">
+            <span />
+            <button onClick={() => engineRef.current?.orbitBy(0, -0.12)}>↑</button>
+            <span />
+            <button onClick={() => engineRef.current?.orbitBy(0.16, 0)}>←</button>
+            <button onClick={() => engineRef.current?.orbitBy(0, 0.12)}>↓</button>
+            <button onClick={() => engineRef.current?.orbitBy(-0.16, 0)}>→</button>
+          </div>
         </div>
-        <div className="hud-col">
-          <button onClick={() => engineRef.current?.zoomBy(1.2)} aria-label="Acercar">+</button>
-          <button onClick={() => engineRef.current?.zoomBy(0.8)} aria-label="Alejar">−</button>
-          <button onClick={() => {
-            const next = viewMode === '3d' ? '2d' : '3d'
-            engineRef.current?.setViewMode(next)
-            setViewMode(next)
-          }}>{viewMode === '3d' ? '2D' : '3D'}</button>
-          <button onClick={() => {
-            if (!document.fullscreenElement) void document.documentElement.requestFullscreen()
-            else void document.exitFullscreen()
-          }} aria-label="Pantalla completa">⛶</button>
-        </div>
-        <div className="orbit">
-          <span />
-          <button onClick={() => engineRef.current?.orbitBy(0, -0.12)}>↑</button>
-          <span />
-          <button onClick={() => engineRef.current?.orbitBy(0.16, 0)}>←</button>
-          <button onClick={() => engineRef.current?.orbitBy(0, 0.12)}>↓</button>
-          <button onClick={() => engineRef.current?.orbitBy(-0.16, 0)}>→</button>
-        </div>
-      </div>
+      )}
 
       {firstPerson && (
         <>
           <button className="walk-exit glass" onClick={() => { engineRef.current?.exitFirstPerson(); setFirstPerson(false) }}>
             Salir de primera persona
           </button>
+          <div className="walk-pills">
+            {WALK_SPOTS.map((spot) => (
+              <button key={spot.id} className="glass" onClick={() => enterWalk(spot.id)}>{spot.name}</button>
+            ))}
+          </div>
           <div
             className="joystick glass"
             onPointerDown={(event) => {
@@ -379,6 +433,14 @@ export default function App() {
             }}
           >
             <span style={{ transform: `translate(${joy.x * 28}px, ${-joy.y * 28}px)` }} />
+          </div>
+          <div className="dpad glass" aria-label="Pad direccional">
+            <span />
+            <button onPointerDown={() => engineRef.current?.setJoystick(0, 1)} onPointerUp={() => engineRef.current?.setJoystick(0, 0)}>↑</button>
+            <span />
+            <button onPointerDown={() => engineRef.current?.setJoystick(-1, 0)} onPointerUp={() => engineRef.current?.setJoystick(0, 0)}>←</button>
+            <button onPointerDown={() => engineRef.current?.setJoystick(0, -1)} onPointerUp={() => engineRef.current?.setJoystick(0, 0)}>↓</button>
+            <button onPointerDown={() => engineRef.current?.setJoystick(1, 0)} onPointerUp={() => engineRef.current?.setJoystick(0, 0)}>→</button>
           </div>
         </>
       )}

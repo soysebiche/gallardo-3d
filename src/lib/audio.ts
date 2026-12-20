@@ -1,9 +1,15 @@
-/** Ambiente de estadio sintetizado: murmullo, brisa y un oleaje suave de cántico. */
+/** Ambiente procedural del Gallardo: brisa de Lima o hinchada de día de partido. */
 export class StadiumAmbience {
   private ctx: AudioContext | null = null
   private master: GainNode | null = null
+  private quietGain: GainNode | null = null
+  private matchGain: GainNode | null = null
+  private bowlGain: GainNode | null = null
   private nodes: AudioNode[] = []
   private swellTimer = 0
+  private drumTimer = 0
+  private matchday = false
+  private insideBowl = true
   playing = false
 
   async toggle(): Promise<boolean> {
@@ -15,9 +21,20 @@ export class StadiumAmbience {
     return true
   }
 
+  setMatchday(on: boolean): void {
+    this.matchday = on
+    this.applyMix(0.45)
+  }
+
+  setInsideBowl(inside: boolean): void {
+    this.insideBowl = inside
+    this.applyMix(0.35)
+  }
+
   async start(): Promise<void> {
     if (this.playing) return
-    const ctx = new AudioContext()
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+    const ctx = new AudioCtx()
     this.ctx = ctx
     if (ctx.state === 'suspended') await ctx.resume()
 
@@ -26,53 +43,29 @@ export class StadiumAmbience {
     master.connect(ctx.destination)
     this.master = master
 
-    const crowd = this.noiseBuffer(ctx, 3.2, 'pink')
-    const crowdSrc = ctx.createBufferSource()
-    crowdSrc.buffer = crowd
-    crowdSrc.loop = true
-    const crowdFilter = ctx.createBiquadFilter()
-    crowdFilter.type = 'bandpass'
-    crowdFilter.frequency.value = 680
-    crowdFilter.Q.value = 0.55
-    const crowdGain = ctx.createGain()
-    crowdGain.gain.value = 0.22
-    crowdSrc.connect(crowdFilter)
-    crowdFilter.connect(crowdGain)
-    crowdGain.connect(master)
-    crowdSrc.start()
+    const quietGain = ctx.createGain()
+    quietGain.gain.value = this.matchday ? 0.0001 : 1
+    quietGain.connect(master)
+    this.quietGain = quietGain
 
-    const breeze = this.noiseBuffer(ctx, 2.4, 'brown')
-    const breezeSrc = ctx.createBufferSource()
-    breezeSrc.buffer = breeze
-    breezeSrc.loop = true
-    const breezeFilter = ctx.createBiquadFilter()
-    breezeFilter.type = 'lowpass'
-    breezeFilter.frequency.value = 420
-    const breezeGain = ctx.createGain()
-    breezeGain.gain.value = 0.08
-    breezeSrc.connect(breezeFilter)
-    breezeFilter.connect(breezeGain)
-    breezeGain.connect(master)
-    breezeSrc.start()
+    const matchGain = ctx.createGain()
+    matchGain.gain.value = this.matchday ? 1 : 0.0001
+    matchGain.connect(master)
+    this.matchGain = matchGain
 
-    const chant = ctx.createOscillator()
-    chant.type = 'sine'
-    chant.frequency.value = 196
-    const chantGain = ctx.createGain()
-    chantGain.gain.value = 0.0
-    const chantFilter = ctx.createBiquadFilter()
-    chantFilter.type = 'lowpass'
-    chantFilter.frequency.value = 520
-    chant.connect(chantFilter)
-    chantFilter.connect(chantGain)
-    chantGain.connect(master)
-    chant.start()
+    const bowlGain = ctx.createGain()
+    bowlGain.gain.value = this.insideBowl ? 1 : 0.42
+    bowlGain.connect(matchGain)
+    this.bowlGain = bowlGain
 
-    this.nodes = [crowdSrc, breezeSrc, chant, master, crowdGain, chantGain]
+    this.buildQuietBed(ctx, quietGain)
+    this.buildMatchBed(ctx, bowlGain)
+
     const now = ctx.currentTime
-    master.gain.exponentialRampToValueAtTime(0.55, now + 0.8)
+    master.gain.exponentialRampToValueAtTime(0.62, now + 0.9)
     this.playing = true
-    this.scheduleSwell(chantGain)
+    this.scheduleSwell()
+    this.scheduleDrum()
   }
 
   stop(): void {
@@ -80,11 +73,12 @@ export class StadiumAmbience {
     const master = this.master
     this.playing = false
     window.clearTimeout(this.swellTimer)
+    window.clearTimeout(this.drumTimer)
     if (!ctx || !master) return
     const now = ctx.currentTime
     master.gain.cancelScheduledValues(now)
     master.gain.setValueAtTime(Math.max(master.gain.value, 0.0001), now)
-    master.gain.exponentialRampToValueAtTime(0.0001, now + 0.35)
+    master.gain.exponentialRampToValueAtTime(0.0001, now + 0.45)
     window.setTimeout(() => {
       this.nodes.forEach((node) => {
         try {
@@ -97,19 +91,148 @@ export class StadiumAmbience {
       void ctx.close()
       this.ctx = null
       this.master = null
+      this.quietGain = null
+      this.matchGain = null
+      this.bowlGain = null
       this.nodes = []
-    }, 400)
+    }, 500)
   }
 
-  private scheduleSwell(chantGain: GainNode): void {
+  private applyMix(seconds: number): void {
+    if (!this.playing || !this.ctx || !this.quietGain || !this.matchGain || !this.bowlGain) return
+    const now = this.ctx.currentTime
+    const fade = (node: GainNode, value: number) => {
+      node.gain.cancelScheduledValues(now)
+      node.gain.setValueAtTime(Math.max(node.gain.value, 0.0001), now)
+      node.gain.exponentialRampToValueAtTime(Math.max(value, 0.0001), now + seconds)
+    }
+    fade(this.quietGain, this.matchday ? 0.08 : 1)
+    fade(this.matchGain, this.matchday ? 1 : 0.0001)
+    fade(this.bowlGain, this.insideBowl ? 1 : 0.4)
+  }
+
+  private buildQuietBed(ctx: AudioContext, dest: GainNode): void {
+    const breeze = this.loopNoise(ctx, 3.1, 'brown')
+    const breezeFilter = ctx.createBiquadFilter()
+    breezeFilter.type = 'lowpass'
+    breezeFilter.frequency.value = 380
+    const breezeGain = ctx.createGain()
+    breezeGain.gain.value = 0.11
+    breeze.src.connect(breezeFilter)
+    breezeFilter.connect(breezeGain)
+    breezeGain.connect(dest)
+
+    const city = this.loopNoise(ctx, 2.6, 'pink')
+    const cityFilter = ctx.createBiquadFilter()
+    cityFilter.type = 'bandpass'
+    cityFilter.frequency.value = 240
+    cityFilter.Q.value = 0.7
+    const cityGain = ctx.createGain()
+    cityGain.gain.value = 0.045
+    city.src.connect(cityFilter)
+    cityFilter.connect(cityGain)
+    cityGain.connect(dest)
+
+    const river = ctx.createOscillator()
+    river.type = 'sine'
+    river.frequency.value = 92
+    const riverGain = ctx.createGain()
+    riverGain.gain.value = 0.012
+    const riverFilter = ctx.createBiquadFilter()
+    riverFilter.type = 'lowpass'
+    riverFilter.frequency.value = 180
+    river.connect(riverFilter)
+    riverFilter.connect(riverGain)
+    riverGain.connect(dest)
+    river.start()
+
+    this.nodes.push(breeze.src, city.src, river, breezeGain, cityGain, riverGain)
+  }
+
+  private buildMatchBed(ctx: AudioContext, dest: GainNode): void {
+    const crowd = this.loopNoise(ctx, 3.4, 'pink')
+    const crowdFilter = ctx.createBiquadFilter()
+    crowdFilter.type = 'bandpass'
+    crowdFilter.frequency.value = 720
+    crowdFilter.Q.value = 0.48
+    const crowdGain = ctx.createGain()
+    crowdGain.gain.value = 0.26
+    crowd.src.connect(crowdFilter)
+    crowdFilter.connect(crowdGain)
+    crowdGain.connect(dest)
+
+    const body = this.loopNoise(ctx, 2.8, 'brown')
+    const bodyFilter = ctx.createBiquadFilter()
+    bodyFilter.type = 'lowpass'
+    bodyFilter.frequency.value = 280
+    const bodyGain = ctx.createGain()
+    bodyGain.gain.value = 0.16
+    body.src.connect(bodyFilter)
+    bodyFilter.connect(bodyGain)
+    bodyGain.connect(dest)
+
+    this.nodes.push(crowd.src, body.src, crowdGain, bodyGain)
+  }
+
+  private scheduleSwell(): void {
+    if (!this.playing || !this.ctx || !this.matchGain) return
+    if (this.matchday) this.playCheer()
+    this.swellTimer = window.setTimeout(() => this.scheduleSwell(), 5200 + Math.random() * 4800)
+  }
+
+  private scheduleDrum(): void {
     if (!this.playing || !this.ctx) return
+    if (this.matchday) this.playBombo()
+    this.drumTimer = window.setTimeout(() => this.scheduleDrum(), this.matchday ? 620 : 1800)
+  }
+
+  private playCheer(): void {
     const ctx = this.ctx
+    const dest = this.bowlGain
+    if (!ctx || !dest) return
+    const src = ctx.createBufferSource()
+    src.buffer = this.noiseBuffer(ctx, 1.8, 'pink')
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.frequency.value = 980
+    filter.Q.value = 0.6
+    const gain = ctx.createGain()
     const now = ctx.currentTime
-    chantGain.gain.cancelScheduledValues(now)
-    chantGain.gain.setValueAtTime(0.0001, now)
-    chantGain.gain.exponentialRampToValueAtTime(0.035, now + 1.4)
-    chantGain.gain.exponentialRampToValueAtTime(0.0001, now + 3.6)
-    this.swellTimer = window.setTimeout(() => this.scheduleSwell(chantGain), 7000 + Math.random() * 5000)
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.exponentialRampToValueAtTime(0.18, now + 0.35)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.7)
+    src.connect(filter)
+    filter.connect(gain)
+    gain.connect(dest)
+    src.start()
+    src.stop(now + 1.8)
+  }
+
+  private playBombo(): void {
+    const ctx = this.ctx
+    const dest = this.bowlGain
+    if (!ctx || !dest) return
+    const osc = ctx.createOscillator()
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(92, ctx.currentTime)
+    osc.frequency.exponentialRampToValueAtTime(48, ctx.currentTime + 0.18)
+    const gain = ctx.createGain()
+    const now = ctx.currentTime
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.exponentialRampToValueAtTime(0.22, now + 0.012)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28)
+    osc.connect(gain)
+    gain.connect(dest)
+    osc.start(now)
+    osc.stop(now + 0.3)
+  }
+
+  private loopNoise(ctx: AudioContext, seconds: number, color: 'pink' | 'brown'): { src: AudioBufferSourceNode } {
+    const src = ctx.createBufferSource()
+    src.buffer = this.noiseBuffer(ctx, seconds, color)
+    src.loop = true
+    src.start()
+    return { src }
   }
 
   private noiseBuffer(ctx: AudioContext, seconds: number, color: 'pink' | 'brown'): AudioBuffer {

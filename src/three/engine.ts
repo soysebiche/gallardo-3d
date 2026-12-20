@@ -1,8 +1,9 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { POIS, type Poi } from '../data/catalog'
+import { POIS, SPONSORS, type Poi } from '../data/catalog'
 import { limaDate, sampleSun, type SunStatus } from '../lib/sun'
-import { pitchToWorld, yawFromPitch } from './frame'
+import { HALF_L, HALF_W, pitchToWorld, worldToPitch, yawFromPitch } from './frame'
+import { ledSponsorTexture } from './textures'
 import { buildWorld, type SeatRecord, type WorldHandles } from './world'
 
 export type LightPreset = 'dia' | 'tarde' | 'atardecer' | 'noche'
@@ -30,7 +31,7 @@ interface FlyState {
   fromTarget: THREE.Vector3
   toPos: THREE.Vector3
   toTarget: THREE.Vector3
-  t: number
+  start: number
   duration: number
 }
 
@@ -78,6 +79,8 @@ export class GallardoEngine {
   private onPins: GallardoEngineOptions['onPins']
   private canvas: HTMLCanvasElement
   private lookTarget = new THREE.Vector3()
+  private ledPhase = 0
+  private ledClock = 0
 
   constructor(options: GallardoEngineOptions, dateIso: string, minutes: number) {
     this.canvas = options.canvas
@@ -246,12 +249,13 @@ export class GallardoEngine {
   flyToPose(position: THREE.Vector3, target: THREE.Vector3, duration = 1.35): void {
     this.exitFirstPerson()
     if (this.mode === '2d') this.setViewMode('3d')
+    this.controls.enabled = false
     this.fly = {
       fromPos: this.camera.position.clone(),
       fromTarget: this.controls.target.clone(),
       toPos: position.clone(),
       toTarget: target.clone(),
-      t: 0,
+      start: performance.now(),
       duration,
     }
   }
@@ -267,16 +271,27 @@ export class GallardoEngine {
 
   enterFirstPerson(from?: THREE.Vector3, lookAt?: THREE.Vector3): void {
     if (this.mode === '2d') this.setViewMode('3d')
+    this.fly = null
     this.firstPerson = true
     this.controls.enabled = false
-    const start = from?.clone() ?? pitchToWorld(0, -46, 1.7)
-    start.y = Math.max(start.y, 1.65)
+    const start = from?.clone() ?? pitchToWorld(0, -94, 1.7)
+    const local = worldToPitch(start.x, start.z)
+    start.y = Math.max(start.y, this.walkHeight(local.u, local.v))
     this.camera.position.copy(start)
     const target = lookAt ?? new THREE.Vector3(0, 1.6, 0)
     const dir = target.clone().sub(start).normalize()
     this.yaw = Math.atan2(dir.x, dir.z)
     this.pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -0.9, 0.9))
     this.applyFirstPersonLook()
+  }
+
+  teleportFirstPerson(u: number, v: number, lookU: number, lookV: number, lookY = 1.6): void {
+    this.enterFirstPerson(pitchToWorld(u, v, 1.7), pitchToWorld(lookU, lookV, lookY))
+  }
+
+  isInsideBowl(): boolean {
+    const { u, v } = worldToPitch(this.camera.position.x, this.camera.position.z)
+    return Math.abs(u) < HALF_L + 22 && Math.abs(v) < HALF_W + 24
   }
 
   exitFirstPerson(): void {
@@ -478,6 +493,7 @@ export class GallardoEngine {
     if (!this.firstPerson) return
     this.dragging = true
     this.lastPointer = { x: event.clientX, y: event.clientY }
+    this.canvas.setPointerCapture?.(event.pointerId)
   }
 
   private onPointerMove = (event: PointerEvent): void => {
@@ -525,27 +541,71 @@ export class GallardoEngine {
     const next = this.camera.position.clone()
     next.addScaledVector(forward, iy * speed * dt)
     next.addScaledVector(right, ix * speed * dt)
-    next.y = 1.65
+    const local = worldToPitch(next.x, next.z)
+    next.y = this.walkHeight(local.u, local.v)
     if (this.canWalk(next)) this.camera.position.copy(next)
+    else {
+      const slideU = this.camera.position.clone()
+      const slideV = this.camera.position.clone()
+      const onlyU = worldToPitch(next.x, this.camera.position.z)
+      const onlyV = worldToPitch(this.camera.position.x, next.z)
+      slideU.x = next.x
+      slideU.y = this.walkHeight(onlyU.u, onlyU.v)
+      slideV.z = next.z
+      slideV.y = this.walkHeight(onlyV.u, onlyV.v)
+      if (this.canWalk(slideU)) this.camera.position.copy(slideU)
+      else if (this.canWalk(slideV)) this.camera.position.copy(slideV)
+    }
     this.applyFirstPersonLook()
   }
 
+  private walkHeight(u: number, v: number): number {
+    if (v < -40.6 && v > -56.8 && Math.abs(u) < 52) {
+      const t = THREE.MathUtils.clamp((-40.6 - v) / 16.2, 0, 1)
+      return 1.7 + t * 6.4
+    }
+    if (v > 40.4 && v < 57.1 && Math.abs(u) < 52) {
+      const t = THREE.MathUtils.clamp((v - 40.4) / 16.7, 0, 1)
+      return 1.65 + t * 4.6
+    }
+    if (u > HALF_L + 4.2 && u < HALF_L + 17.4 && Math.abs(v) < 32) {
+      const t = THREE.MathUtils.clamp((u - (HALF_L + 4.2)) / 13.2, 0, 1)
+      return 1.7 + t * 4.8
+    }
+    return 1.65
+  }
+
   private canWalk(pos: THREE.Vector3): boolean {
-    const radius = Math.hypot(pos.x, pos.z)
-    if (radius > 210) return false
-    // El río queda bajo; no caminar dentro del agua cercana al sur/oeste.
-    if (pos.y < 1 && radius > 90) return false
+    const { u, v } = worldToPitch(pos.x, pos.z)
+    if (Math.hypot(pos.x, pos.z) > 118) return false
+    if (pos.y < 1.5) return false
+    if (u < -(HALF_L + 2.6)) return false
+    const orienteGate = Math.abs(u) < 4.2 && v > 57.5 && v < 64
+    const norteGate = Math.abs(v) < 4.2 && u > HALF_L + 18 && u < HALF_L + 24
+    if (v > 58.4 && !orienteGate) return false
+    if (u > HALF_L + 19.2 && !norteGate) return false
+    if (v < -108) return false
+    const inTunnel = Math.abs(u) < 1.85 && v < -41.5 && v > -62.5
+    const inLocker = Math.abs(u) < 6.5 && v < -63.2 && v > -73.1
+    const occidenteGate = v < -73.8 && v > -78.4 && (Math.abs(u + 22) < 3.5 || Math.abs(u) < 3.5 || Math.abs(u - 22) < 3.5)
+    const gateHall = Math.abs(u) < 3.4 && v < -73.2 && v > -78.4
+    if (v < -57.4 && v > -75.6 && !inTunnel && !inLocker && !occidenteGate && !gateHall) return false
+    if (Math.abs(v) > HALF_W + 0.4 && Math.abs(v) < HALF_W + 3.4 && Math.abs(u) < 8.4 && v < 0) return false
     return true
   }
 
-  private updateFly(dt: number): void {
+  private updateFly(_dt: number): void {
     if (!this.fly) return
-    this.fly.t += dt / this.fly.duration
-    const t = Math.min(1, this.fly.t)
+    const t = Math.min(1, (performance.now() - this.fly.start) / (this.fly.duration * 1000))
     const k = t * t * (3 - 2 * t)
     this.camera.position.lerpVectors(this.fly.fromPos, this.fly.toPos, k)
     this.controls.target.lerpVectors(this.fly.fromTarget, this.fly.toTarget, k)
-    if (t >= 1) this.fly = null
+    this.camera.lookAt(this.controls.target)
+    if (t >= 1) {
+      this.fly = null
+      this.controls.enabled = this.mode === '3d' && !this.firstPerson
+      this.controls.update()
+    }
   }
 
   private heading(): number {
@@ -578,7 +638,7 @@ export class GallardoEngine {
   private loop = (): void => {
     if (this.disposed) return
     this.raf = requestAnimationFrame(this.loop)
-    const dt = Math.min(this.clock.getDelta(), 0.05)
+    const dt = Math.min(this.clock.getDelta(), 0.1)
     this.nightMix += (this.targetNight - this.nightMix) * Math.min(1, dt * 2.2)
     this.floods.forEach((spot) => {
       spot.intensity = this.nightMix * 55
@@ -590,6 +650,16 @@ export class GallardoEngine {
       }
     })
     this.world.waterUniforms.uTime.value += dt
+    this.ledClock += dt
+    if (this.ledClock > 3.4) {
+      this.ledClock = 0
+      this.ledPhase = (this.ledPhase + 1) % SPONSORS.length
+      this.world.ledBoards.forEach((board) => {
+        const sponsor = SPONSORS[(board.index + this.ledPhase) % SPONSORS.length]
+        board.material.map = ledSponsorTexture(sponsor)
+        board.material.needsUpdate = true
+      })
+    }
     if (this.world.crowd.visible) {
       const t = this.world.waterUniforms.uTime.value
       this.world.flags.forEach((flag, i) => {
@@ -604,7 +674,7 @@ export class GallardoEngine {
     }
     this.updateFly(dt)
     this.walk(dt)
-    if (!this.firstPerson && this.mode === '3d') this.controls.update()
+    if (!this.fly && !this.firstPerson && this.mode === '3d') this.controls.update()
     const cam = this.mode === '2d' ? this.ortho : this.camera
     this.renderer.render(this.scene, cam)
     this.onHeading(this.heading())
