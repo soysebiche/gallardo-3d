@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { POIS, type Poi } from '../data/catalog'
 import { limaDate, sampleSun, type SunStatus } from '../lib/sun'
-import { pitchToWorld } from './frame'
+import { pitchToWorld, yawFromPitch } from './frame'
 import { buildWorld, type SeatRecord, type WorldHandles } from './world'
 
 export type LightPreset = 'dia' | 'tarde' | 'atardecer' | 'noche'
@@ -105,12 +105,16 @@ export class GallardoEngine {
     this.controls.maxPolarAngle = Math.PI * 0.49
     this.controls.minDistance = 8
     this.controls.maxDistance = 420
+    this.controls.enablePan = true
+    this.controls.screenSpacePanning = true
+    this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }
     this.controls.target.copy(this.lookTarget)
+    options.canvas.style.touchAction = 'none'
 
     this.world = buildWorld()
     this.seats = this.world.seats
     this.scene.add(this.world.root)
-    this.scene.fog = new THREE.Fog(0xc9e7f5, 180, 620)
+    this.scene.fog = new THREE.Fog(0xd3e0e6, 190, 680)
 
     this.skyUniforms = {
       top: { value: new THREE.Color('#4aa3d8') },
@@ -186,6 +190,14 @@ export class GallardoEngine {
 
   setPinsVisible(visible: boolean): void {
     this.pinsVisible = visible
+  }
+
+  setMatchday(on: boolean): void {
+    this.world.crowd.visible = on
+  }
+
+  isMatchday(): boolean {
+    return this.world.crowd.visible
   }
 
   setJoystick(x: number, y: number): void {
@@ -403,16 +415,16 @@ export class GallardoEngine {
       this.sun.color.set('#fff6e4')
       this.sun.intensity = 2.6
       this.skyUniforms.top.value.set('#3d9ad4')
-      this.skyUniforms.bottom.value.set('#d9f1fb')
+      this.skyUniforms.bottom.value.set('#d5eaf4')
       this.hemi.color.set('#c9ecff')
-      this.scene.fog = new THREE.Fog(0xd5eef8, 200, 640)
+      this.scene.fog = new THREE.Fog(0xd4e4ea, 210, 700)
     } else {
       this.sun.color.set('#ffe2b8')
       this.sun.intensity = 2.1
       this.skyUniforms.top.value.set('#4f93c4')
-      this.skyUniforms.bottom.value.set('#f3d7b0')
+      this.skyUniforms.bottom.value.set('#e4eef2')
       this.hemi.color.set('#d7ecf8')
-      this.scene.fog = new THREE.Fog(0xe4e2d4, 180, 600)
+      this.scene.fog = new THREE.Fog(0xd9e2e4, 190, 660)
     }
     this.hemi.intensity = 0.85
     this.ambient.intensity = 0.18
@@ -578,6 +590,18 @@ export class GallardoEngine {
       }
     })
     this.world.waterUniforms.uTime.value += dt
+    if (this.world.crowd.visible) {
+      const t = this.world.waterUniforms.uTime.value
+      this.world.flags.forEach((flag, i) => {
+        flag.rotation.y = yawFromPitch() + Math.sin(t * 1.8 + i * 0.7) * 0.22
+        const pos = flag.geometry.attributes.position
+        for (let v = 0; v < pos.count; v++) {
+          const x = pos.getX(v)
+          pos.setZ(v, Math.sin(t * 4.2 + x * 3.4 + i) * 0.08 * (x + 0.55))
+        }
+        pos.needsUpdate = true
+      })
+    }
     this.updateFly(dt)
     this.walk(dt)
     if (!this.firstPerson && this.mode === '3d') this.controls.update()

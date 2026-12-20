@@ -8,6 +8,7 @@ export interface ShareState {
   asiento?: number
   cam?: string
   mode?: string
+  matchday?: boolean
 }
 
 export function readShareState(): Partial<ShareState> {
@@ -27,6 +28,7 @@ export function readShareState(): Partial<ShareState> {
     asiento: Number.isFinite(asiento) ? asiento : undefined,
     cam: params.get('cam') ?? undefined,
     mode: params.get('modo') ?? undefined,
+    matchday: params.get('partido') === '1',
   }
 }
 
@@ -41,6 +43,7 @@ export function writeShareState(state: ShareState): string {
   if (state.asiento) params.set('asiento', String(state.asiento))
   if (state.cam) params.set('cam', state.cam)
   if (state.mode) params.set('modo', state.mode)
+  if (state.matchday) params.set('partido', '1')
   const hash = params.toString()
   const url = `${window.location.origin}${window.location.pathname}#${hash}`
   window.history.replaceState(null, '', `#${hash}`)

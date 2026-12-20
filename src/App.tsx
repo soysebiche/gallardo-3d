@@ -43,6 +43,8 @@ export default function App() {
   const [date, setDate] = useState(shared.date || defaultMatchDate())
   const [minutes, setMinutes] = useState(shared.minutes ?? 16 * 60)
   const [ambience, setAmbience] = useState(false)
+  const [matchday, setMatchday] = useState(Boolean(shared.matchday))
+  const [contextOpen, setContextOpen] = useState(() => window.innerWidth > 720)
   const [toast, setToast] = useState('')
   const [modal, setModal] = useState<'explora' | 'butaca' | 'sol' | null>(null)
   const [tab, setTab] = useState<'Todo' | Poi['category']>('Todo')
@@ -91,13 +93,18 @@ export default function App() {
     )
     engineRef.current = engine
     engine.setPreset(preset)
+    if (shared.matchday) engine.setMatchday(true)
     if (shared.cam) engine.restoreCamera(shared.cam)
     if (shared.poi) {
       const found = POIS.find((item) => item.id === shared.poi)
       if (found) engine.flyToPoi(found)
     }
     setReady(true)
-    window.setTimeout(() => refreshSun(null), 50)
+    window.setTimeout(() => {
+      const current = engine.getDateTime()
+      setMinutes(current.minutes)
+      refreshSun(null, current.dateIso, current.minutes)
+    }, 50)
     return () => {
       engine.dispose()
       engineRef.current = null
@@ -194,6 +201,7 @@ export default function App() {
       asiento: seat?.asiento,
       cam: engine?.getCameraToken(),
       mode: firstPerson ? 'caminar' : viewMode,
+      matchday,
     })
     try {
       await navigator.clipboard.writeText(url)
@@ -206,6 +214,14 @@ export default function App() {
   const toggleAmbience = async () => {
     const on = await ambienceRef.current.toggle()
     setAmbience(on)
+  }
+
+  const toggleMatchday = () => {
+    setMatchday((on) => {
+      const next = !on
+      engineRef.current?.setMatchday(next)
+      return next
+    })
   }
 
   const openSun = () => {
@@ -264,20 +280,28 @@ export default function App() {
         </div>
         <div className="top-actions">
           <button className={ambience ? 'on' : ''} onClick={() => void toggleAmbience()}>Ambiente</button>
+          <button className={matchday ? 'on' : ''} onClick={toggleMatchday}>{matchday ? 'Hinchada' : 'Día de partido'}</button>
           <button onClick={() => void share()}>Compartir</button>
           <button onClick={() => setPinsOn((v) => !v)}>{pinsOn ? 'Pines' : 'Sin pines'}</button>
         </div>
       </header>
 
       {!firstPerson && (
-        <aside className="context glass">
-          <div className="kicker">{seat ? 'Mi butaca' : `${poi.category} · ${poi.n} / ${POIS.length}`}</div>
-          <h2>{title}</h2>
-          <p>{subtitle}</p>
-          <div className="context-row">
-            <span className={`badge ${sunStatus}`}>{statusLabel(sunStatus)}</span>
-            <button className="chip" onClick={openSun}>¿Me da el sol?</button>
-          </div>
+        <aside className={`context glass ${contextOpen ? 'open' : 'collapsed'}`}>
+          <button className="context-toggle" onClick={() => setContextOpen((v) => !v)} aria-expanded={contextOpen}>
+            <span className="kicker">{seat ? 'Mi butaca' : `${poi.category} · ${poi.n} / ${POIS.length}`}</span>
+            <strong>{title}</strong>
+            <span className="context-caret">{contextOpen ? '▾' : '▸'}</span>
+          </button>
+          {contextOpen && (
+            <>
+              <p>{subtitle}</p>
+              <div className="context-row">
+                <span className={`badge ${sunStatus}`}>{statusLabel(sunStatus)}</span>
+                <button className="chip" onClick={openSun}>¿Me da el sol?</button>
+              </div>
+            </>
+          )}
         </aside>
       )}
 
@@ -403,7 +427,7 @@ export default function App() {
                 <header>
                   <div>
                     <h2>Elige tu butaca</h2>
-                    <p className="note">Solo Occidente, Oriente y Popular. La cabecera Sur no está habilitada: da al Río Rímac.</p>
+                    <p className="note">Sectores Joinnus 2025–2026: Occidente, Oriente y Popular Norte. La cabecera Sur no está habilitada: da al Río Rímac.</p>
                   </div>
                   <button className="close" onClick={() => setModal(null)}>×</button>
                 </header>
@@ -437,6 +461,7 @@ export default function App() {
                       </select>
                     </label>
                     <p className="note">{sector.note}</p>
+                    <p className="estimate-badge">Filas y asientos estimados · pendiente de calibrar con el mapa en vivo de Joinnus</p>
                     <p className="note">Estado de sol ahora: {statusLabel(engineRef.current?.sunStatusAt(currentSeat()?.eye ?? fallbackPoint(), date, minutes) ?? 'directo')}</p>
                     <button className="primary" onClick={() => viewSeat(false)}>Ver desde aquí</button>
                     <button onClick={() => viewSeat(true)}>Caminar desde aquí</button>
@@ -515,16 +540,18 @@ function mapRect(u0: number, v0: number, u1: number, v1: number): string {
 
 function SeatMap({ sectorId, onPick }: { sectorId: string; onPick: (id: string) => void }) {
   const sectors: Array<{ id: string; d: string; fill: string; label: string; lu: number; lv: number; closed?: boolean }> = [
-    { id: 'palco-platino', d: mapRect(-28, -58, 28, -53), fill: '#f8fafc', label: 'Palco', lu: 0, lv: -55.5 },
-    { id: 'occidente-vip', d: mapRect(-24, -53, 24, -48), fill: '#e0f2fe', label: 'VIP', lu: 0, lv: -50.5 },
+    { id: 'experienscia-platino', d: mapRect(-18, -60, 18, -56.2), fill: '#fef3c7', label: 'Exp', lu: 0, lv: -58.1 },
+    { id: 'palco-platino', d: mapRect(-28, -56, 28, -52.4), fill: '#f8fafc', label: 'Palco', lu: 0, lv: -54.2 },
+    { id: 'occidente-vip', d: mapRect(-24, -52.2, 24, -48), fill: '#e0f2fe', label: 'VIP', lu: 0, lv: -50.1 },
     { id: 'occidente-a', d: mapRect(17, -48, 34, -40), fill: '#38bdf8', label: 'A', lu: 25, lv: -44 },
     { id: 'occidente-b', d: mapRect(0, -48, 17, -40), fill: '#00a8e8', label: 'B', lu: 8, lv: -44 },
     { id: 'occidente-c', d: mapRect(-17, -48, 0, -40), fill: '#0284c7', label: 'C', lu: -8, lv: -44 },
     { id: 'occidente-d', d: mapRect(-34, -48, -17, -40), fill: '#0369a1', label: 'D', lu: -25, lv: -44 },
     { id: 'occidente-lateral', d: mapRect(-52, -48, -34, -40) + ' ' + mapRect(34, -48, 52, -40), fill: '#7dd3fc', label: 'Lat', lu: 43, lv: -44 },
     { id: 'occidente-conadis', d: mapRect(-8, -40, 8, -37), fill: '#fde68a', label: '', lu: 0, lv: -38 },
-    { id: 'oriente-1955', d: mapRect(-30, 40, 30, 50), fill: '#38bdf8', label: '1955', lu: 0, lv: 45 },
-    { id: 'oriente-lateral', d: mapRect(-52, 40, -30, 50) + ' ' + mapRect(30, 40, 52, 50), fill: '#7dd3fc', label: 'Lat', lu: 41, lv: 45 },
+    { id: 'oriente-1955', d: mapRect(-30, 45.2, 30, 51), fill: '#38bdf8', label: '1955', lu: 0, lv: 48.1 },
+    { id: 'oriente-central', d: mapRect(-30, 40, 30, 45), fill: '#0ea5e9', label: 'Cen', lu: 0, lv: 42.5 },
+    { id: 'oriente-lateral', d: mapRect(-52, 40, -30, 51) + ' ' + mapRect(30, 40, 52, 51), fill: '#7dd3fc', label: 'Lat', lu: 41, lv: 45.5 },
     { id: 'popular-norte', d: mapRect(56, -32, 70, 32), fill: '#67e8f9', label: 'Norte', lu: 63, lv: 0 },
     { id: 'cabecera-sur', d: mapRect(-68, -30, -56, 30), fill: '#7dd3ea', label: '', lu: -62, lv: 0, closed: true },
   ]
