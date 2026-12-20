@@ -8,20 +8,26 @@ import {
   asphaltMaps,
   buildingMaps,
   canvasTexture,
+  canopyTexture,
   concreteMaps,
   crestTexture,
   cristalBannerTexture,
   estadioSignTexture,
   facadeTexture,
   foliageTexture,
+  gateSignTexture,
   grassMaps,
+  ledSponsorTexture,
   netTexture,
   roofMaps,
+  safetyNetTexture,
   scoreboardTexture,
   sponsorTexture,
+  staticSponsorTexture,
   stoneMaps,
   tacticalBoardTexture,
   taludMaps,
+  technicalAreaTexture,
   tunnelStripeTexture,
   waterBump,
   xtremoTexture,
@@ -49,6 +55,7 @@ export interface WorldHandles {
   highlight: THREE.Mesh
   crowd: THREE.Group
   flags: THREE.Mesh[]
+  ledBoards: Array<{ material: THREE.MeshStandardMaterial; index: number }>
 }
 
 const CELESTE = 0x00a8e8
@@ -137,23 +144,33 @@ function buildPitch(root: THREE.Group): void {
   for (const su of [-1, 1]) {
     for (const sv of [-1, 1]) {
       const flag = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6),
-        new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.4 }),
+        new THREE.CylinderGeometry(0.028, 0.028, 1.55, 8),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 }),
       )
-      flag.position.copy(pitchToWorld(su * HALF_L, sv * HALF_W, 0.75))
+      flag.position.copy(pitchToWorld(su * HALF_L, sv * HALF_W, 0.78))
       root.add(flag)
       const cloth = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.45, 0.28),
-        new THREE.MeshStandardMaterial({ color: CELESTE, side: THREE.DoubleSide, roughness: 0.55 }),
+        new THREE.PlaneGeometry(0.52, 0.32),
+        new THREE.MeshStandardMaterial({
+          map: canvasTexture((ctx, w, h) => {
+            ctx.fillStyle = '#00A8E8'
+            ctx.fillRect(0, 0, w, h)
+            ctx.fillStyle = '#ffffff'
+            ctx.fillRect(0, h * 0.38, w, h * 0.24)
+          }, 128, 80),
+          side: THREE.DoubleSide,
+          roughness: 0.5,
+        }),
       )
-      cloth.position.copy(pitchToWorld(su * HALF_L, sv * HALF_W, 1.35))
+      cloth.position.copy(pitchToWorld(su * HALF_L + su * 0.22, sv * HALF_W, 1.38))
       cloth.rotation.y = yawFromPitch()
       root.add(cloth)
     }
   }
 
-  addDugout(root, -11, -HALF_W - 2.4, CELESTE, 'G')
-  addDugout(root, 11, -HALF_W - 2.4, 0xe07a2f, 'GATORADE')
+  addDugout(root, -12.2, -HALF_W - 2.55, true)
+  addDugout(root, 12.2, -HALF_W - 2.55, false)
+  addTechnicalArea(root)
   addRailings(root)
 }
 
@@ -198,28 +215,79 @@ function addGoal(root: THREE.Group, goalU: number): void {
   }
 }
 
-function addDugout(root: THREE.Group, u: number, v: number, color: number, label: string): void {
-  const shell = new THREE.MeshStandardMaterial({
-    color,
-    roughness: 0.38,
-    metalness: 0.08,
+function addDugout(root: THREE.Group, u: number, v: number, home: boolean): void {
+  const accent = home ? CELESTE : 0xe07a2f
+  const frame = new THREE.MeshStandardMaterial({ color: 0xdbe7ee, metalness: 0.42, roughness: 0.32 })
+  const canopy = new THREE.MeshStandardMaterial({
+    map: canopyTexture(home ? 'rgba(0,168,232,0.55)' : 'rgba(224,122,47,0.55)'),
+    color: home ? 0xbfe9fb : 0xffd7b0,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.62,
+    roughness: 0.18,
+    metalness: 0.08,
+    side: THREE.DoubleSide,
+    depthWrite: false,
   })
-  addBox(root, 7.4, 0.18, 1.5, new THREE.MeshStandardMaterial({ color: 0x1d4f78, roughness: 0.55 }), u, v, 0.12, false)
-  addBox(root, 6.8, 0.42, 0.55, new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.5 }), u, v + 0.15, 0.42, false)
-  const arch = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 7.2, 18, 1, true, 0, Math.PI), shell)
-  arch.position.copy(pitchToWorld(u, v - 0.15, 0.2))
+  addBox(root, 8.1, 0.16, 1.85, new THREE.MeshStandardMaterial({ color: 0x1b3f5c, roughness: 0.55 }), u, v, 0.1, false)
+  addBox(root, 7.6, 0.08, 1.7, new THREE.MeshStandardMaterial({ color: accent, roughness: 0.42 }), u, v, 0.2, false)
+  for (let i = 0; i < 9; i++) {
+    const seatU = u - 3.2 + i * 0.8
+    addBox(root, 0.62, 0.38, 0.48, new THREE.MeshStandardMaterial({ color: home ? 0x0b6f98 : 0x9a4b16, roughness: 0.48 }), seatU, v + 0.18, 0.46, false)
+    addBox(root, 0.62, 0.42, 0.08, new THREE.MeshStandardMaterial({ color: home ? CELESTE : 0xf0a15a, roughness: 0.45 }), seatU, v + 0.42, 0.78, false)
+  }
+  const arch = new THREE.Mesh(new THREE.CylinderGeometry(1.28, 1.28, 8.0, 22, 1, true, 0, Math.PI), canopy)
+  arch.position.copy(pitchToWorld(u, v - 0.08, 0.22))
   arch.rotation.z = Math.PI / 2
   arch.rotation.y = yawFromPitch()
   arch.castShadow = true
   root.add(arch)
+  for (const du of [-3.9, 3.9]) {
+    addBox(root, 0.08, 1.35, 1.7, frame, u + du, v - 0.05, 0.78, false)
+  }
+  for (let i = 0; i < 5; i++) {
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(1.28, 0.035, 6, 18, Math.PI), frame)
+    rib.position.copy(pitchToWorld(u - 3.2 + i * 1.6, v - 0.08, 0.22))
+    rib.rotation.y = yawFromPitch()
+    rib.rotation.z = Math.PI / 2
+    root.add(rib)
+  }
+  const stripe = addBox(root, 8.05, 0.12, 0.08, new THREE.MeshStandardMaterial({ color: accent, roughness: 0.4 }), u, v - 1.28, 1.42, false)
+  stripe.castShadow = false
   const tag = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.4, 0.38),
-    new THREE.MeshStandardMaterial({ map: sponsorTexture(label, color === CELESTE ? '#0b6f98' : '#c45d16', '#ffffff'), roughness: 0.45 }),
+    new THREE.PlaneGeometry(2.8, 0.42),
+    new THREE.MeshStandardMaterial({
+      map: sponsorTexture(home ? 'SPORTING CRISTAL' : 'VISITA', home ? '#0b6f98' : '#c45d16', '#ffffff'),
+      roughness: 0.42,
+    }),
   )
-  placeFacing(tag, u, v - 1.22, 1.35, 'ese')
+  placeFacing(tag, u, v - 1.34, 1.18, 'ese')
   root.add(tag)
+}
+
+function addTechnicalArea(root: THREE.Group): void {
+  const chalk = new THREE.MeshStandardMaterial({
+    map: technicalAreaTexture(),
+    transparent: true,
+    opacity: 0.95,
+    roughness: 0.9,
+    depthWrite: false,
+  })
+  for (const u of [-12.2, 12.2]) {
+    const box = new THREE.Mesh(new THREE.PlaneGeometry(9.4, 3.6), chalk)
+    box.rotation.x = -Math.PI / 2
+    box.rotation.z = -yawFromPitch()
+    box.position.copy(pitchToWorld(u, -HALF_W - 1.55, 0.035))
+    root.add(box)
+  }
+  addBox(root, 1.7, 0.08, 0.7, new THREE.MeshStandardMaterial({ color: 0xf4fbff, roughness: 0.45 }), 0, -HALF_W - 2.15, 0.78, false)
+  addBox(root, 0.08, 0.74, 0.08, new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4 }), -0.7, -HALF_W - 2.15, 0.38, false)
+  addBox(root, 0.08, 0.74, 0.08, new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4 }), 0.7, -HALF_W - 2.15, 0.38, false)
+  const tableSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35, 0.22),
+    new THREE.MeshStandardMaterial({ map: sponsorTexture('4º ÁRBITRO', '#0f172a', '#f8fafc'), roughness: 0.4 }),
+  )
+  placeFacing(tableSign, 0, -HALF_W - 2.52, 0.86, 'ese')
+  root.add(tableSign)
 }
 
 function addRailings(root: THREE.Group): void {
@@ -396,26 +464,58 @@ function buildRoof(root: THREE.Group, occluders: THREE.Object3D[]): void {
 }
 
 function buildPressAndPalco(root: THREE.Group, occluders: THREE.Object3D[]): void {
-  const cabinMat = applyPbr(concreteMaps([247, 251, 255], true), { roughness: 0.42 })
+  const cabinMat = applyPbr(concreteMaps([247, 251, 255], true), { roughness: 0.38 })
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0xd7e3ea, metalness: 0.38, roughness: 0.28 })
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0x9ad8f5,
     transparent: true,
-    opacity: 0.42,
-    metalness: 0.55,
+    opacity: 0.38,
+    metalness: 0.62,
+    roughness: 0.06,
+  })
+  const goldGlass = new THREE.MeshStandardMaterial({
+    color: 0xf3e2b0,
+    transparent: true,
+    opacity: 0.34,
+    metalness: 0.48,
     roughness: 0.08,
   })
   for (let i = -2; i <= 2; i++) {
-    const cabin = addBox(root, 4.4, 2.3, 3.1, cabinMat, i * 8.4, -56.4, 12.4)
+    const cabin = addBox(root, 4.6, 2.45, 3.25, cabinMat, i * 8.5, -56.55, 12.55)
     occluders.push(cabin)
-    const glass = addBox(root, 3.6, 1.35, 0.08, glassMat, i * 8.4, -54.7, 12.55, false)
+    addBox(root, 4.7, 0.12, 3.35, frameMat, i * 8.5, -56.55, 13.82, false)
+    const glass = addBox(root, 3.7, 1.45, 0.06, glassMat, i * 8.5, -54.82, 12.62, false)
     glass.castShadow = false
-    addBox(root, 3.8, 0.08, 0.1, new THREE.MeshStandardMaterial({ color: 0xdbe7ee, metalness: 0.3, roughness: 0.35 }), i * 8.4, -54.68, 13.25, false)
+    addBox(root, 0.08, 1.5, 0.08, frameMat, i * 8.5 - 1.85, -54.8, 12.62, false)
+    addBox(root, 0.08, 1.5, 0.08, frameMat, i * 8.5 + 1.85, -54.8, 12.62, false)
+    addBox(root, 3.85, 0.07, 0.08, frameMat, i * 8.5, -54.8, 13.38, false)
+    addBox(root, 3.85, 0.07, 0.08, frameMat, i * 8.5, -54.8, 11.88, false)
+    const label = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.4, 0.28),
+      new THREE.MeshStandardMaterial({ map: sponsorTexture(i === 0 ? 'TV / VAR' : 'PRENSA', '#0b3a52', '#f8fafc'), roughness: 0.4 }),
+    )
+    placeFacing(label, i * 8.5, -54.76, 13.55, 'ese')
+    root.add(label)
   }
   for (let i = -3; i <= 3; i++) {
-    const palco = addBox(root, 5.2, 2.5, 3.4, cabinMat, i * 7.2, -53.2, 10.55)
+    const palco = addBox(root, 5.35, 2.55, 3.5, cabinMat, i * 7.25, -53.15, 10.62)
     occluders.push(palco)
-    const glass = addBox(root, 4.4, 1.5, 0.08, glassMat, i * 7.2, -51.45, 10.6, false)
+    const glass = addBox(root, 4.55, 1.62, 0.06, glassMat, i * 7.25, -51.32, 10.68, false)
     glass.castShadow = false
+    addBox(root, 4.7, 0.08, 0.08, frameMat, i * 7.25, -51.3, 11.52, false)
+    addBox(root, 0.07, 1.66, 0.07, frameMat, i * 7.25, -51.3, 10.68, false)
+  }
+  for (let i = -2; i <= 2; i++) {
+    const exp = addBox(root, 5.1, 2.2, 2.8, applyPbr(concreteMaps([255, 248, 230], true), { roughness: 0.36 }), i * 6.4, -55.35, 9.15)
+    occluders.push(exp)
+    const glass = addBox(root, 4.3, 1.35, 0.06, goldGlass, i * 6.4, -53.88, 9.2, false)
+    glass.castShadow = false
+    const plate = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 0.28),
+      new THREE.MeshStandardMaterial({ map: sponsorTexture('EXPERIENSCIA', '#8a6a22', '#fff7d6'), roughness: 0.4 }),
+    )
+    placeFacing(plate, i * 6.4, -53.84, 10.05, 'ese')
+    root.add(plate)
   }
 }
 
@@ -429,13 +529,13 @@ function buildOrienteDetails(root: THREE.Group): void {
     addBox(root, 0.08, 4.4, 0.08, stairMat, u + 0.58, 45.6, 2.6, false)
   }
   addBox(root, 104, 2.4, 0.35, applyPbr(concreteMaps([126, 200, 227], true), { roughness: 0.7 }), 0, 57.4, 8.4)
-  const panels = ['CAJA PIURA', 'SPORTING CRISTAL', 'CRISTAL', 'ADIDAS']
+  const panels = ['1xBet', 'Alkofarma', 'GWM', 'Puma', 'Caja Piura']
   panels.forEach((label, i) => {
     const panel = new THREE.Mesh(
-      new THREE.PlaneGeometry(16, 1.5),
-      new THREE.MeshStandardMaterial({ map: sponsorTexture(label, '#0b4f78', '#f8fafc'), roughness: 0.5 }),
+      new THREE.PlaneGeometry(16.4, 1.55),
+      new THREE.MeshStandardMaterial({ map: staticSponsorTexture(label), roughness: 0.42 }),
     )
-    placeFacing(panel, -36 + i * 24, 57.15, 8.5, 'wnw')
+    placeFacing(panel, -40 + i * 20, 57.12, 8.5, 'wnw')
     root.add(panel)
   })
 }
@@ -566,43 +666,157 @@ function buildSurTalud(root: THREE.Group, occluders: THREE.Object3D[]): void {
   )
   root.add(aerialName)
 
+  const boardMat = new THREE.MeshStandardMaterial({ color: 0x111418, roughness: 0.55 })
+  addBox(root, 0.18, 1.05, 68, boardMat, -(HALF_L + 2.15), 0, 0.58, false)
+
   const netMat = new THREE.MeshStandardMaterial({
-    color: 0x111827,
+    map: safetyNetTexture(),
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.92,
     side: THREE.DoubleSide,
     depthWrite: false,
+    alphaTest: 0.12,
+    roughness: 0.7,
   })
-  for (const v of [-34.2, 34.2]) {
-    const net = new THREE.Mesh(new THREE.PlaneGeometry(11, 6.2), netMat)
-    placeFacing(net, -(HALF_L + 7.6), v, 3.2, v < 0 ? 'ese' : 'wnw')
+  for (const v of [-34.4, 34.4]) {
+    const net = new THREE.Mesh(new THREE.PlaneGeometry(12.2, 7.1), netMat)
+    placeFacing(net, -(HALF_L + 7.8), v, 3.55, v < 0 ? 'ese' : 'wnw')
     root.add(net)
-    addBox(root, 0.12, 6.2, 0.12, new THREE.MeshStandardMaterial({ color: 0x1f2933 }), -(HALF_L + 3.4), v, 3.1, false)
-    addBox(root, 0.12, 6.2, 0.12, new THREE.MeshStandardMaterial({ color: 0x1f2933 }), -(HALF_L + 11.6), v, 3.1, false)
+    addBox(root, 0.12, 7.1, 0.12, new THREE.MeshStandardMaterial({ color: 0x1f2933 }), -(HALF_L + 3.2), v, 3.55, false)
+    addBox(root, 0.12, 7.1, 0.12, new THREE.MeshStandardMaterial({ color: 0x1f2933 }), -(HALF_L + 12.2), v, 3.55, false)
   }
 }
 
-function buildSponsors(root: THREE.Group): void {
+function buildSafetyNets(root: THREE.Group): void {
+  const netMat = new THREE.MeshStandardMaterial({
+    map: safetyNetTexture(),
+    transparent: true,
+    opacity: 0.9,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    alphaTest: 0.12,
+    roughness: 0.72,
+  })
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x1f2933, metalness: 0.35, roughness: 0.4 })
+  const ends: Array<{ u: number; face: 'nne' | 'ssw' }> = [
+    { u: HALF_L + 3.15, face: 'ssw' },
+    { u: -(HALF_L + 3.15), face: 'nne' },
+  ]
+  for (const end of ends) {
+    const net = new THREE.Mesh(new THREE.PlaneGeometry(28, 7.4), netMat)
+    placeFacing(net, end.u, 0, 3.75, end.face)
+    root.add(net)
+    for (const v of [-14, 0, 14]) {
+      addBox(root, 0.1, 7.4, 0.1, poleMat, end.u, v, 3.7, false)
+    }
+  }
+  for (const su of [-1, 1]) {
+    for (const sv of [-1, 1]) {
+      const net = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 6.6), netMat)
+      placeFacing(net, su * (HALF_L + 2.4), sv * (HALF_W + 3.4), 3.35, sv < 0 ? 'ese' : 'wnw')
+      root.add(net)
+    }
+  }
+}
+
+function buildFacadeAndGates(root: THREE.Group, occluders: THREE.Object3D[]): void {
+  const celeste = applyPbr(concreteMaps([20, 150, 196], true), { roughness: 0.7 })
+  const white = applyPbr(concreteMaps([236, 244, 248], true), { roughness: 0.62 })
+  const canopyMat = new THREE.MeshStandardMaterial({ color: 0xf4fbff, roughness: 0.38, metalness: 0.12 })
+  const dark = new THREE.MeshStandardMaterial({ color: 0x123044, roughness: 0.45, metalness: 0.18 })
+
+  for (let i = 0; i < 16; i++) {
+    const u = -48 + i * 6.4
+    const bay = addBox(root, 6.1, 7.6, 0.42, i % 2 === 0 ? celeste : white, u, -76.4, 3.8)
+    occluders.push(bay)
+  }
+  addBox(root, 104, 0.28, 0.55, white, 0, -76.4, 7.7, false)
+
+  const gates: Array<{ u: number; v: number; face: 'wnw' | 'ese' | 'ssw'; title: string; subtitle: string }> = [
+    { u: -22, v: -76.15, face: 'wnw', title: 'ACCESO OCCIDENTE', subtitle: 'TRIBUNA ALFREDO QUESADA' },
+    { u: 0, v: -76.15, face: 'wnw', title: 'ACCESO PREFERENCIAL', subtitle: 'PALCOS Y PRENSA' },
+    { u: 22, v: -76.15, face: 'wnw', title: 'ACCESO OCCIDENTE', subtitle: 'BOLETERÍA Y TORNIQUETES' },
+    { u: 0, v: 60.6, face: 'ese', title: 'ACCESO ORIENTE', subtitle: 'TRIBUNA JULIO CÉSAR URIBE' },
+    { u: HALF_L + 21.4, v: 0, face: 'ssw', title: 'ACCESO POPULAR NORTE', subtitle: 'TRIBUNA ROBERTO PALACIOS' },
+  ]
+  gates.forEach((gate) => {
+    const alongU = gate.face === 'ssw'
+    addBox(root, alongU ? 0.5 : 8.4, 3.4, alongU ? 8.4 : 0.5, dark, gate.u, gate.v, 1.7)
+    addBox(root, alongU ? 1.8 : 9.2, 0.18, alongU ? 9.2 : 1.8, canopyMat, gate.u + (gate.face === 'wnw' ? 0 : gate.face === 'ese' ? 0 : -1.1), gate.v + (gate.face === 'wnw' ? -1.15 : gate.face === 'ese' ? 1.15 : 0), 3.55, false)
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.4, 1.7),
+      new THREE.MeshStandardMaterial({ map: gateSignTexture(gate.title, gate.subtitle), roughness: 0.42 }),
+    )
+    const signV = gate.face === 'wnw' ? gate.v - 0.55 : gate.face === 'ese' ? gate.v + 0.55 : gate.v
+    const signU = gate.face === 'ssw' ? gate.u + 0.55 : gate.u
+    placeFacing(sign, signU, signV, 5.35, gate.face)
+    root.add(sign)
+    for (let t = -2; t <= 2; t++) {
+      if (alongU) addBox(root, 0.18, 1.15, 0.18, dark, gate.u - 0.4, gate.v + t * 1.15, 0.62, false)
+      else addBox(root, 0.18, 1.15, 0.18, dark, gate.u + t * 1.15, gate.v + (gate.face === 'wnw' ? -0.55 : 0.55), 0.62, false)
+    }
+  })
+
+  const crestWest = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.4, 3.4),
+    new THREE.MeshStandardMaterial({ map: crestTexture(), roughness: 0.4 }),
+  )
+  placeFacing(crestWest, -40, -76.7, 5.4, 'wnw')
+  root.add(crestWest)
+  const crestWest2 = crestWest.clone()
+  placeFacing(crestWest2, 40, -76.7, 5.4, 'wnw')
+  root.add(crestWest2)
+
+  const streetSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(28, 3.2),
+    new THREE.MeshStandardMaterial({ map: facadeTexture(), roughness: 0.48 }),
+  )
+  placeFacing(streetSign, 0, -76.72, 6.55, 'wnw')
+  root.add(streetSign)
+}
+
+function buildSponsors(root: THREE.Group): Array<{ material: THREE.MeshStandardMaterial; index: number }> {
   const boards: Array<{ u: number; v: number; face: 'nne' | 'ssw' | 'ese' | 'wnw' }> = []
   for (let i = 0; i < 12; i++) {
     const u = -HALF_L + 6 + i * ((PITCH_L() - 12) / 11)
-    boards.push({ u, v: -HALF_W - 1.2, face: 'ese' })
-    boards.push({ u, v: HALF_W + 1.2, face: 'wnw' })
+    boards.push({ u, v: -HALF_W - 1.22, face: 'ese' })
+    boards.push({ u, v: HALF_W + 1.22, face: 'wnw' })
   }
   for (let i = 0; i < 6; i++) {
     const v = -HALF_W + 8 + i * ((PITCH_W() - 16) / 5)
-    boards.push({ u: -HALF_L - 1.25, v, face: 'nne' })
-    boards.push({ u: HALF_L + 1.25, v, face: 'ssw' })
+    boards.push({ u: -HALF_L - 1.28, v, face: 'nne' })
+    boards.push({ u: HALF_L + 1.28, v, face: 'ssw' })
   }
+  const ledBoards: Array<{ material: THREE.MeshStandardMaterial; index: number }> = []
   boards.forEach((b, i) => {
     const sponsor = SPONSORS[i % SPONSORS.length]
-    const mesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(6.4, 0.9),
-      new THREE.MeshStandardMaterial({ map: sponsorTexture(sponsor, '#0b0f14', '#f8fafc'), roughness: 0.5 }),
-    )
-    placeFacing(mesh, b.u, b.v, 0.55, b.face)
+    const material = new THREE.MeshStandardMaterial({
+      map: ledSponsorTexture(sponsor),
+      emissive: 0x123044,
+      emissiveIntensity: 0.28,
+      roughness: 0.32,
+      metalness: 0.08,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    })
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 0.95), material)
+    placeFacing(mesh, b.u, b.v, 0.58, b.face)
     root.add(mesh)
+    const alongTouchline = b.face === 'ese' || b.face === 'wnw'
+    const housing = new THREE.Mesh(
+      new THREE.BoxGeometry(alongTouchline ? 0.1 : 6.62, 1.02, alongTouchline ? 6.62 : 0.1),
+      new THREE.MeshStandardMaterial({ color: 0x0b1220, roughness: 0.45, metalness: 0.2 }),
+    )
+    const back = b.face === 'ese' ? -0.08 : b.face === 'wnw' ? 0.08 : 0
+    const backU = b.face === 'nne' ? -0.08 : b.face === 'ssw' ? 0.08 : 0
+    housing.position.copy(pitchToWorld(b.u + backU, b.v + back, 0.56))
+    housing.rotation.y = yawFromPitch()
+    root.add(housing)
+    material.emissiveIntensity = 0.42
+    ledBoards.push({ material, index: i })
   })
+  return ledBoards
 }
 
 function sectorBand(sector: SectorDef): { u0: number; u1: number; vInner: number; rows: number } | null {
@@ -1145,13 +1359,15 @@ export function buildWorld(): WorldHandles {
   })
   buildPopularCurve(root, occluders)
   buildSurTalud(root, occluders)
+  buildSafetyNets(root)
   buildRoof(root, occluders)
   buildPressAndPalco(root, occluders)
   buildOrienteDetails(root)
   buildScoreboard(root)
-  buildSponsors(root)
+  const ledBoards = buildSponsors(root)
   buildInteriors(root)
   buildOuterWalls(root)
+  buildFacadeAndGates(root, occluders)
 
   const { seats, mesh, highlight } = buildSeats(root)
   const { crowd, flags } = buildCrowd(root, seats)
@@ -1176,5 +1392,6 @@ export function buildWorld(): WorldHandles {
     highlight,
     crowd,
     flags,
+    ledBoards,
   }
 }

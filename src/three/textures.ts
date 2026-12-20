@@ -445,6 +445,178 @@ export function sponsorTexture(label: string, bg: string, fg: string): THREE.Can
   }, 512, 128)
 }
 
+const LED_STYLES: Record<string, { bg: string; fg: string; accent: string; sub?: string }> = {
+  '1xBet': { bg: '#071428', fg: '#ffffff', accent: '#f5b942', sub: 'APUESTA EN VIVO' },
+  Alkofarma: { bg: '#003a78', fg: '#ffffff', accent: '#7dd3fc', sub: 'SALUD Y BIENESTAR' },
+  GWM: { bg: '#0b0b0d', fg: '#ffffff', accent: '#e10600', sub: 'GREAT WALL MOTORS' },
+  Puma: { bg: '#111111', fg: '#ffffff', accent: '#f4fbff', sub: 'FOREVER FASTER' },
+  'Caja Piura': { bg: '#0057a8', fg: '#ffe14a', accent: '#ffffff', sub: 'CAJA MUNICIPAL' },
+  'Sporting Cristal': { bg: '#00a8e8', fg: '#ffffff', accent: '#f4fbff', sub: 'FUERZA CRISTAL' },
+}
+
+const ledCache = new Map<string, THREE.CanvasTexture>()
+
+export function ledSponsorTexture(label: string): THREE.CanvasTexture {
+  const cached = ledCache.get(label)
+  if (cached) return cached
+  const style = LED_STYLES[label] ?? { bg: '#0b0f14', fg: '#f8fafc', accent: '#38bdf8' }
+  const tex = canvasTexture((ctx, w, h) => {
+    ctx.fillStyle = style.bg
+    ctx.fillRect(0, 0, w, h)
+    ctx.fillStyle = style.accent
+    ctx.fillRect(0, 0, 14, h)
+    ctx.fillRect(w - 14, 0, 14, h)
+    ctx.fillStyle = 'rgba(255,255,255,0.08)'
+    for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1)
+    if (label === 'Sporting Cristal') {
+      ctx.fillStyle = '#ffffff'
+      ctx.beginPath()
+      ctx.moveTo(54, 18)
+      ctx.lineTo(86, 30)
+      ctx.lineTo(86, 62)
+      ctx.quadraticCurveTo(86, 92, 54, 108)
+      ctx.quadraticCurveTo(22, 92, 22, 62)
+      ctx.lineTo(22, 30)
+      ctx.closePath()
+      ctx.fill()
+      ctx.fillStyle = '#0077A8'
+      ctx.font = 'bold 28px Arial, sans-serif'
+      ctx.textAlign = 'center'
+      ctx.fillText('SC', 54, 70)
+      ctx.fillStyle = style.fg
+      ctx.font = 'bold 42px Arial, sans-serif'
+      ctx.textAlign = 'left'
+      ctx.fillText('SPORTING CRISTAL', 108, 62)
+      ctx.font = 'bold 18px Arial, sans-serif'
+      ctx.fillStyle = style.accent
+      ctx.fillText(style.sub ?? '', 110, 92)
+    } else {
+      ctx.fillStyle = style.fg
+      ctx.font = 'bold 58px Arial, sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(label, w / 2, h / 2 - 8)
+      ctx.fillStyle = style.accent
+      ctx.font = 'bold 16px Arial, sans-serif'
+      ctx.fillText(style.sub ?? '', w / 2, h - 22)
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)'
+    ctx.lineWidth = 4
+    ctx.strokeRect(3, 3, w - 6, h - 6)
+  }, 768, 128)
+  ledCache.set(label, tex)
+  return tex
+}
+
+export function staticSponsorTexture(label: string): THREE.CanvasTexture {
+  const style = LED_STYLES[label] ?? { bg: '#0b4f78', fg: '#f8fafc', accent: '#7dd3fc' }
+  return canvasTexture((ctx, w, h) => {
+    ctx.fillStyle = style.bg
+    ctx.fillRect(0, 0, w, h)
+    ctx.fillStyle = style.accent
+    ctx.fillRect(0, h - 10, w, 10)
+    ctx.fillStyle = style.fg
+    ctx.font = 'bold 52px Arial, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(label, w / 2, h / 2 - 2)
+  }, 640, 128)
+}
+
+export function gateSignTexture(title: string, subtitle: string): THREE.CanvasTexture {
+  return canvasTexture((ctx, w, h) => {
+    ctx.fillStyle = '#07344c'
+    ctx.fillRect(0, 0, w, h)
+    ctx.fillStyle = '#00a8e8'
+    ctx.fillRect(0, 0, w, 16)
+    ctx.fillRect(0, h - 16, w, 16)
+    ctx.fillStyle = '#ffffff'
+    ctx.beginPath()
+    ctx.moveTo(58, 28)
+    ctx.lineTo(96, 42)
+    ctx.lineTo(96, 78)
+    ctx.quadraticCurveTo(96, 108, 58, 124)
+    ctx.quadraticCurveTo(20, 108, 20, 78)
+    ctx.lineTo(20, 42)
+    ctx.closePath()
+    ctx.fill()
+    ctx.fillStyle = '#0077A8'
+    ctx.font = 'bold 28px Arial, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('SC', 58, 86)
+    ctx.fillStyle = '#f4fbff'
+    ctx.font = 'bold 36px Arial, sans-serif'
+    ctx.textAlign = 'left'
+    ctx.fillText(title, 118, 70)
+    ctx.fillStyle = '#7dd3fc'
+    ctx.font = 'bold 20px Arial, sans-serif'
+    ctx.fillText(subtitle, 118, 104)
+  }, 640, 160)
+}
+
+export function safetyNetTexture(): THREE.CanvasTexture {
+  const tex = canvasTexture((ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h)
+    ctx.strokeStyle = 'rgba(18, 24, 32, 0.92)'
+    ctx.lineWidth = 1.6
+    const step = 8
+    for (let x = 0; x <= w; x += step) {
+      ctx.beginPath()
+      ctx.moveTo(x, 0)
+      ctx.lineTo(x, h)
+      ctx.stroke()
+    }
+    for (let y = 0; y <= h; y += step) {
+      ctx.beginPath()
+      ctx.moveTo(0, y)
+      ctx.lineTo(w, y)
+      ctx.stroke()
+    }
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.18)'
+    ctx.lineWidth = 0.7
+    for (let x = 0; x <= w; x += step) {
+      ctx.beginPath()
+      ctx.moveTo(x + 0.6, 0)
+      ctx.lineTo(x + 0.6, h)
+      ctx.stroke()
+    }
+  }, 256, 256, 10, 6)
+  tex.premultiplyAlpha = false
+  return tex
+}
+
+export function technicalAreaTexture(): THREE.CanvasTexture {
+  return canvasTexture((ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h)
+    ctx.strokeStyle = 'rgba(247, 251, 255, 0.92)'
+    ctx.lineWidth = 8
+    ctx.strokeRect(10, 10, w - 20, h - 20)
+    ctx.setLineDash([18, 12])
+    ctx.lineWidth = 4
+    ctx.strokeRect(28, 28, w - 56, h - 56)
+  }, 512, 256)
+}
+
+export function canopyTexture(tint: string): THREE.CanvasTexture {
+  return canvasTexture((ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h)
+    g.addColorStop(0, tint)
+    g.addColorStop(1, '#f4fbff')
+    ctx.fillStyle = g
+    ctx.globalAlpha = 0.72
+    ctx.fillRect(0, 0, w, h)
+    ctx.globalAlpha = 1
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'
+    ctx.lineWidth = 2
+    for (let x = 0; x < w; x += 28) {
+      ctx.beginPath()
+      ctx.moveTo(x, 0)
+      ctx.lineTo(x, h)
+      ctx.stroke()
+    }
+  }, 256, 128)
+}
+
 export function facadeTexture(): THREE.CanvasTexture {
   return canvasTexture((ctx, w, h) => {
     ctx.fillStyle = '#1496c4'

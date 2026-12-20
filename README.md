@@ -2,7 +2,7 @@
 
 Maqueta 3D interactiva del estadio de Sporting Cristal en Lima. La interfaz está en español y replica el flujo de exploración, butaca y sol/sombra.
 
-Versión 1.2: texturas PBR procedurales, entorno urbano de Lima/SMP, sectores Joinnus 2025–2026, modo Día de partido y UI táctil.
+Versión 1.3: calibración visual de fachada, banquillos y LED 2026, enlaces compartibles, recorrido en primera persona y ambiente procedural.
 
 ## Desarrollo
 
@@ -50,3 +50,12 @@ Novedades v1.2:
 - Sectores Joinnus: ExperienSCia Platino, Palco Platino, Occidente VIP/A–D/Lateral/CONADIS, Oriente Central Butaca 1955, Oriente Central, Oriente Lateral y Popular Norte
 - Filas y asientos siguen estimados hasta calibrar el mapa en vivo de Joinnus
 - Interruptor Día de partido / Hinchada, apagado por defecto
+
+Novedades v1.3:
+
+- Fachada con vanos celeste/blanco, accesos Occidente, Oriente y Popular Norte, toldos y escudos
+- Banquillos arqueados celeste/naranja, área técnica, mesa del cuarto árbitro y banderines
+- Cabinas de prensa, Palco Platino y ExperienSCia Platino con frentes de vidrio
+- Vallas LED 2026: 1xBet, Alkofarma, GWM, Puma, Caja Piura y Sporting Cristal
+- Compartir copia un enlace con luz, partido, fecha/hora y butaca, POI o primera persona
+- Ambiente procedural: brisa de Lima o hinchada según Día de partido

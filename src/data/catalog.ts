@@ -45,20 +45,20 @@ export const SECTORS: SectorDef[] = [
 
 export const POIS: Poi[] = [
   { id: 'aerea', n: 1, name: 'Vista Aérea', category: 'Exterior', blurb: 'El Gallardo completo, con el eje del campo a 30° NNE–SSW y el Rímac al sur y al oeste.', u: -8, v: -168, y: 136, lookU: 4, lookV: 18, lookY: 2 },
-  { id: 'fachada', n: 2, name: 'Fachada Principal', category: 'Exterior', blurb: 'Acceso por el lado de Occidente, frente a la explanada exterior.', u: 0, v: -78, y: 6, lookU: 0, lookV: -48, lookY: 8 },
+  { id: 'fachada', n: 2, name: 'Fachada Principal', category: 'Exterior', blurb: 'Acceso por el lado de Occidente, frente a la explanada exterior.', u: 2, v: -108, y: 8.2, lookU: 0, lookV: -76, lookY: 4.4 },
   { id: 'rimac', n: 3, name: 'Río Rímac y Terraplén', category: 'Exterior', blurb: 'El cauce bordea el estadio por el oeste y el sur. La cabecera Sur está cerrada junto al terraplén.', u: -18, v: 8, y: 8, lookU: -10, lookV: 95, lookY: 0 },
   { id: 'puente', n: 4, name: 'Puente del Ejército', category: 'Exterior', blurb: 'Arcos amarillos del puente sobre el Rímac, visibles desde Oriente.', u: 40, v: 30, y: 18, lookU: 70, lookV: 150, lookY: 6 },
   { id: 'evitamiento', n: 5, name: 'Vía de Evitamiento', category: 'Exterior', blurb: 'La vía expresa corre al norte-noreste del recinto.', u: 10, v: -40, y: 22, lookU: 20, lookV: -190, lookY: 2 },
   { id: 'amarilla', n: 6, name: 'Línea Amarilla', category: 'Exterior', blurb: 'La Vía Expresa Línea Amarilla pasa al sur del estadio, más allá del río.', u: -8, v: 40, y: 16, lookU: 0, lookV: 130, lookY: 4 },
   { id: 'palco', n: 7, name: 'Palco Platino', category: 'Gradas', blurb: 'Palcos en la coronación de Occidente, protegidos por el techo en voladizo.', u: 0, v: -52, y: 13.2, lookU: 0, lookV: 0, lookY: 1 },
-  { id: 'prensa', n: 8, name: 'Cabinas de Prensa', category: 'Gradas', blurb: 'Cabinas en la parte posterior alta de Occidente.', u: 8, v: -56, y: 14.4, lookU: 0, lookV: 0, lookY: 1 },
+  { id: 'prensa', n: 8, name: 'Cabinas de Prensa', category: 'Gradas', blurb: 'Cabinas en la parte posterior alta de Occidente.', u: 4, v: -28, y: 8.5, lookU: 0, lookV: -54, lookY: 12.2 },
   { id: 'techo', n: 9, name: 'Techo de Occidente', category: 'Gradas', blurb: 'Cubierta blanca curva de Occidente, con cerchas oscuras. Proyecta sombra real sobre las butacas.', u: -6, v: -62, y: 18, lookU: 0, lookV: -46, lookY: 12 },
   { id: 'occidente', n: 10, name: 'Occidente Butaca', category: 'Gradas', blurb: 'Tribuna principal cubierta, butacas celestes y blancas, mirando al campo.', u: -2, v: -44, y: 8.2, lookU: -18, lookV: 28, lookY: 3 },
   { id: 'oriente', n: 11, name: 'Oriente 1955', category: 'Gradas', blurb: 'Oriente Central Butaca 1955, tribuna descubierta frente a Occidente.', u: -2, v: 48, y: 8, lookU: 0, lookV: 0, lookY: 1 },
   { id: 'norte', n: 12, name: 'Popular Norte', category: 'Gradas', blurb: 'Popular detrás del arco NNE. Tribuna de la barra, con acentos celestes.', u: 62, v: 0, y: 8, lookU: 0, lookV: 0, lookY: 1 },
   { id: 'sur', n: 13, name: 'Cabecera Sur', category: 'Exterior', blurb: 'Cabecera Sur · No habilitada (Río Rímac). Talud celeste cerrado, sin butacas.', u: -28, v: 0, y: 7, lookU: -66, lookV: 0, lookY: 5 },
   { id: 'marcador', n: 14, name: 'Marcador', category: 'Gradas', blurb: 'Pantalla LED sobre el muro posterior de Oriente, con el gráfico SC · ALBERTO GALLARDO.', u: 0, v: 62, y: 16, lookU: 0, lookV: 52, lookY: 12 },
-  { id: 'banquillo', n: 15, name: 'Banquillo Local', category: 'Césped', blurb: 'Área técnica y banquillo local sobre la banda de Occidente.', u: -8, v: -38.2, y: 2.2, lookU: 0, lookV: 0, lookY: 1 },
+  { id: 'banquillo', n: 15, name: 'Banquillo Local', category: 'Césped', blurb: 'Área técnica y banquillo local sobre la banda de Occidente.', u: 6, v: -14, y: 3.8, lookU: -4, lookV: -50, lookY: 8.5 },
   { id: 'centro', n: 16, name: 'Centro del Campo', category: 'Césped', blurb: 'Círculo central. El campo mide 107,7 × 72,8 m según OpenStreetMap.', u: 0, v: -8, y: 2.4, lookU: 18, lookV: 0, lookY: 1 },
   { id: 'arco-norte', n: 17, name: 'Arco Norte', category: 'Césped', blurb: 'Arco del extremo NNE, frente a Popular Norte.', u: 42, v: 6, y: 2.6, lookU: 54, lookV: 0, lookY: 1.2 },
   { id: 'arco-sur', n: 18, name: 'Arco Sur', category: 'Césped', blurb: 'Arco del extremo SSW, hacia el río y la cabecera Sur cerrada.', u: -42, v: -6, y: 2.6, lookU: -54, lookV: 0, lookY: 1.2 },
@@ -70,3 +70,21 @@ export const POIS: Poi[] = [
 export const TOUR_IDS = ['aerea', 'fachada', 'rimac', 'occidente', 'techo', 'tunel', 'vestuario', 'centro', 'oriente', 'norte', 'marcador', 'puente']
 
 export const TRIBUNAS = ['Occidente', 'Oriente', 'Popular'] as const
+
+export interface WalkSpot {
+  id: string
+  name: string
+  u: number
+  v: number
+  lookU: number
+  lookV: number
+  lookY: number
+}
+
+export const WALK_SPOTS: WalkSpot[] = [
+  { id: 'explanada', name: 'Explanada Exterior', u: 0, v: -94, lookU: 0, lookV: -74, lookY: 4.5 },
+  { id: 'tunel', name: 'Túnel de Vestuarios', u: 0, v: -50, lookU: 0, lookV: -20, lookY: 1.6 },
+  { id: 'vestuario', name: 'Vestuario Local', u: 0, v: -68.5, lookU: 0, lookV: -62, lookY: 1.8 },
+  { id: 'borde', name: 'Borde de Cancha', u: 0, v: -34.2, lookU: 0, lookV: 0, lookY: 1.2 },
+  { id: 'popular', name: 'Grada Popular Norte', u: 62.2, v: 0, lookU: 0, lookV: 0, lookY: 1.2 },
+]
