@@ -2,7 +2,7 @@
 
 Maqueta 3D interactiva del estadio de Sporting Cristal en Lima. La interfaz está en español y replica el flujo de exploración, butaca y sol/sombra.
 
-Versión 2.0: modelo Blender `gallardo_v2.glb` con el eje del campo ya orientado, carga con progreso y las funciones interactivas de v1.3.
+Versión 2.1: el mismo `gallardo_v2.glb` con UVs, texturas PBR procedurales, IBL de cielo, niebla de Lima y entorno urbano del Rímac.
 
 ## Desarrollo
 
@@ -66,3 +66,9 @@ Novedades v2.0:
 - El césped PBR, las líneas, los arcos y los banderines siguen siendo procedurales
 - Túnel y vestuario siguen aproximados: el GLB no incluye interiores
 - El script reproducible está en `blender/build_gallardo_v2.py`
+
+Novedades v2.1:
+
+- UVs por proyección de caja en mundo y texturas PBR procedurales sobre el GLB
+- Cielo físico con mapa de entorno PMREM, sombras suaves y niebla exponencial de Lima
+- Río Rímac con reflejo, barranco texturizado, barrio urbano, árboles y autos instanciados en el estacionamiento

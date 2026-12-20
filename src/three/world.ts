@@ -6,11 +6,9 @@ import {
   applyPbr,
   apronMaps,
   asphaltMaps,
-  buildingMaps,
   canvasTexture,
   concreteMaps,
   crestTexture,
-  foliageTexture,
   grassMaps,
   ledSponsorTexture,
   netTexture,
@@ -20,6 +18,7 @@ import {
   tunnelStripeTexture,
   waterBump,
 } from './textures'
+import { buildUrbanContext } from './urban'
 
 export interface SeatRecord {
   id: string
@@ -578,69 +577,8 @@ function ribbon(
   root.add(mesh)
 }
 
-function pointInRing(x: number, z: number, ring: number[][]): boolean {
-  let inside = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i][0]
-    const zi = ring[i][1]
-    const xj = ring[j][0]
-    const zj = ring[j][1]
-    const intersects = zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi
-    if (intersects) inside = !inside
-  }
-  return inside
-}
-
-function addTree(root: THREE.Group, x: number, z: number, scale: number, foliage: THREE.Material, trunk: THREE.Material): void {
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * scale, 0.26 * scale, 2.2 * scale, 6), trunk)
-  stem.position.set(x, 1.1 * scale - 0.2, z)
-  stem.castShadow = true
-  root.add(stem)
-  const crown = new THREE.Mesh(new THREE.SphereGeometry(1.35 * scale, 8, 6), foliage)
-  crown.position.set(x, 2.6 * scale, z)
-  crown.castShadow = true
-  root.add(crown)
-  const crown2 = new THREE.Mesh(new THREE.SphereGeometry(0.95 * scale, 7, 5), foliage)
-  crown2.position.set(x + 0.45 * scale, 2.3 * scale, z - 0.2 * scale)
-  root.add(crown2)
-}
-
-function groundWithHoles(): THREE.BufferGeometry {
-  const shape = new THREE.Shape()
-  shape.absarc(0, 0, 520, 0, Math.PI * 2, false)
-  const hole = (x0: number, z0: number, x1: number, z1: number) => {
-    const path = new THREE.Path()
-    path.moveTo(x0, -z0)
-    path.lineTo(x1, -z0)
-    path.lineTo(x1, -z1)
-    path.lineTo(x0, -z1)
-    path.closePath()
-    shape.holes.push(path)
-  }
-  // Open the south barranco and the Puente del Ejército span so the GLB cliff, river and arches stay visible.
-  hole(-175, 18, 48, 205)
-  hole(150, 42, 230, 175)
-  return new THREE.ShapeGeometry(shape, 48)
-}
-
 function buildSurroundings(root: THREE.Group): { water: THREE.Mesh; uniforms: { uTime: { value: number } } } {
-  const ground = new THREE.Mesh(
-    groundWithHoles(),
-    applyPbr(concreteMaps([118, 124, 116], false), { roughness: 0.98, bumpScale: 0.04 }),
-  )
-  ground.rotation.x = -Math.PI / 2
-  ground.position.y = -0.55
-  ground.receiveShadow = true
-  root.add(ground)
-
-  const valley = new THREE.Mesh(
-    new THREE.PlaneGeometry(260, 230),
-    applyPbr(concreteMaps([92, 86, 74], false), { roughness: 0.98 }),
-  )
-  valley.rotation.x = -Math.PI / 2
-  valley.position.set(-60, -19.15, 110)
-  valley.receiveShadow = true
-  root.add(valley)
+  buildUrbanContext(root)
 
   const riverShape = new THREE.Shape()
   geometry.rioWater.forEach((p, i) => {
@@ -677,80 +615,31 @@ function buildSurroundings(root: THREE.Group): { water: THREE.Mesh; uniforms: { 
       uniform float uTime;
       uniform sampler2D uBump;
       void main() {
-        float n = texture2D(uBump, vUv * 4.0 + vec2(uTime * 0.02, uTime * 0.015)).r;
-        float wave = sin(vWorld.x * 0.15 + uTime * 1.6) * 0.5 + 0.5;
-        vec3 deep = vec3(0.05, 0.26, 0.34);
-        vec3 shallow = vec3(0.22, 0.52, 0.58);
-        vec3 col = mix(deep, shallow, wave * 0.4 + n * 0.25);
+        float n = texture2D(uBump, vUv * 6.0 + vec2(uTime * 0.025, uTime * 0.018)).r;
+        float n2 = texture2D(uBump, vUv * 11.0 - vec2(uTime * 0.03, uTime * 0.012)).g;
+        float wave = sin(vWorld.x * 0.18 + uTime * 1.5) * 0.5 + 0.5;
+        vec3 deep = vec3(0.05, 0.10, 0.09);
+        vec3 shallow = vec3(0.12, 0.20, 0.18);
+        vec3 col = mix(deep, shallow, wave * 0.28 + n * 0.22 + n2 * 0.12);
         vec3 viewDir = normalize(cameraPosition - vWorld);
-        float fres = pow(1.0 - max(dot(viewDir, vec3(0.0, 1.0, 0.0)), 0.0), 2.4);
-        col = mix(col, vec3(0.62, 0.78, 0.86), fres * 0.45);
-        float spec = pow(max(dot(reflect(-viewDir, vec3(0.0, 1.0, 0.0)), normalize(vec3(0.3, 0.8, 0.2))), 0.0), 24.0);
-        col += spec * 0.18;
-        gl_FragColor = vec4(col, 0.9);
+        vec3 nrm = normalize(vec3((n - 0.5) * 0.35, 1.0, (n2 - 0.5) * 0.35));
+        float fres = pow(1.0 - max(dot(viewDir, nrm), 0.0), 2.6);
+        vec3 sky = vec3(0.42, 0.54, 0.60);
+        col = mix(col, sky, fres * 0.28);
+        float spec = pow(max(dot(reflect(-viewDir, nrm), normalize(vec3(0.3, 0.8, 0.2))), 0.0), 48.0);
+        col += spec * 0.22;
+        gl_FragColor = vec4(col, 0.96);
       }
     `,
   })
   const water = new THREE.Mesh(new THREE.ShapeGeometry(riverShape), waterMat)
   water.rotation.x = -Math.PI / 2
-  water.position.y = -18.42
+  water.position.y = -18.58
   root.add(water)
 
   const asphalt = applyPbr(asphaltMaps(), { roughness: 0.9, bumpScale: 0.05 })
   geometry.lineaAmarilla.forEach((way) => ribbon(way.pts, way.bridge ? 12 : 13, way.bridge ? 4.2 : 0.06, asphalt, root))
   geometry.moralesDuarez.forEach((way) => ribbon(way.pts, 8, 0.04, asphalt, root))
-
-  const foliage = new THREE.MeshStandardMaterial({ map: foliageTexture(), roughness: 0.86, color: 0x3f8a45 })
-  const trunk = new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 0.9 })
-  const treeSpots: Array<[number, number, number]> = []
-  for (let i = 0; i < 46; i++) {
-    const t = i / 45
-    const x = -70 + t * 210
-    const z = 78 + Math.sin(t * 8) * 8
-    if (!pointInRing(x, z, geometry.rioWater)) treeSpots.push([x, z, 0.85 + (i % 4) * 0.12])
-  }
-  for (let i = 0; i < 18; i++) {
-    const ang = (i / 18) * Math.PI * 2
-    const r = 92 + (i % 3) * 8
-    const x = Math.cos(ang) * r
-    const z = Math.sin(ang) * r
-    if (!pointInRing(x, z, geometry.rioWater) && !pointInRing(x, z, geometry.leisure)) {
-      treeSpots.push([x, z, 0.9 + (i % 3) * 0.15])
-    }
-  }
-  treeSpots.forEach(([x, z, s]) => addTree(root, x, z, s, foliage, trunk))
-
-  const palettes: Array<[number, number, number]> = [
-    [196, 122, 86],
-    [214, 196, 164],
-    [168, 174, 180],
-    [186, 154, 128],
-    [154, 168, 176],
-    [206, 186, 150],
-  ]
-  const buildingMats = palettes.map((tint) => applyPbr(buildingMaps(tint), { roughness: 0.78, bumpScale: 0.04 }))
-  let placed = 0
-  for (let i = 0; i < 90 && placed < 54; i++) {
-    const ang = (i / 90) * Math.PI * 2 + 0.17
-    const r = 168 + (i % 7) * 16
-    let x = Math.cos(ang) * r
-    let z = Math.sin(ang) * r
-    if (pointInRing(x, z, geometry.rioWater) || pointInRing(x, z, geometry.leisure)) {
-      x = Math.cos(ang) * (r + 52)
-      z = Math.sin(ang) * (r + 52)
-    }
-    if (pointInRing(x, z, geometry.rioWater) || pointInRing(x, z, geometry.leisure)) continue
-    const h = 9 + (i % 6) * 3.4
-    const w = 11 + (i % 4) * 2.2
-    const d = 9 + (i % 3) * 2
-    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), buildingMats[i % buildingMats.length])
-    b.position.set(x, h / 2 - 0.2, z)
-    b.rotation.y = ang * 0.35
-    b.castShadow = true
-    b.receiveShadow = true
-    root.add(b)
-    placed++
-  }
 
   return { water, uniforms }
 }

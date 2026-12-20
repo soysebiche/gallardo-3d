@@ -50,7 +50,7 @@ export const POIS: Poi[] = [
   { id: 'puente', n: 4, name: 'Puente del Ejército', category: 'Exterior', blurb: 'Arcos amarillos del puente sobre el Rímac, al oriente del estadio.', u: 48, v: 118, y: 22, lookU: 8, lookV: 210, lookY: 4 },
   { id: 'evitamiento', n: 5, name: 'Vía de Evitamiento', category: 'Exterior', blurb: 'Viaducto de la vía expresa al norte-noreste, con pilares apoyados en el terreno.', u: 92, v: -28, y: 18, lookU: 168, lookV: -42, lookY: 3 },
   { id: 'amarilla', n: 6, name: 'Línea Amarilla', category: 'Exterior', blurb: 'La Vía Expresa Línea Amarilla pasa al sur del estadio, más allá del río.', u: -8, v: 40, y: 16, lookU: 0, lookV: 130, lookY: 4 },
-  { id: 'palco', n: 7, name: 'Palco Platino', category: 'Gradas', blurb: 'Palcos con frente de vidrio bajo el techo parcial de Occidente.', u: 0, v: -53.4, y: 10.1, lookU: 0, lookV: 0, lookY: 1 },
+  { id: 'palco', n: 7, name: 'Palco Platino', category: 'Gradas', blurb: 'Palcos con frente de vidrio bajo el techo parcial de Occidente.', u: 0, v: -49.4, y: 9.5, lookU: 0, lookV: 0, lookY: 1 },
   { id: 'prensa', n: 8, name: 'Cabinas de Prensa', category: 'Gradas', blurb: 'Cabinas en la parte posterior alta de Occidente, bajo la cubierta.', u: 2, v: -36, y: 9.2, lookU: 0, lookV: -56.5, lookY: 12.1 },
   { id: 'techo', n: 9, name: 'Techo de Occidente', category: 'Gradas', blurb: 'Dos secciones de cubierta gris oscura sobre el centro de Occidente. Los laterales quedan abiertos y el techo proyecta sombra real.', u: 2, v: -16, y: 7.5, lookU: 0, lookV: -50, lookY: 12.8 },
   { id: 'occidente', n: 10, name: 'Occidente Butaca', category: 'Gradas', blurb: 'Tribuna principal, butacas celestes abajo y blancas en el bloque central.', u: -2, v: -44.2, y: 3.4, lookU: 8, lookV: 18, lookY: 1.4 },
