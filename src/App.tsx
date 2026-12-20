@@ -39,6 +39,8 @@ export default function App() {
   const shared = useMemo(() => readShareState(), [])
 
   const [ready, setReady] = useState(false)
+  const [loadProgress, setLoadProgress] = useState(0)
+  const [loadError, setLoadError] = useState('')
   const [preset, setPreset] = useState<LightPreset>((shared.preset as LightPreset) || 'tarde')
   const [date, setDate] = useState(shared.date || defaultMatchDate())
   const [minutes, setMinutes] = useState(shared.minutes ?? 16 * 60)
@@ -92,6 +94,12 @@ export default function App() {
             el.style.top = `${pin.y}px`
           })
         },
+        onProgress: (ratio) => setLoadProgress(ratio),
+        onReady: () => {
+          setLoadProgress(1)
+          setReady(true)
+        },
+        onError: (message) => setLoadError(message),
       },
       date,
       minutes,
@@ -126,7 +134,6 @@ export default function App() {
       const found = POIS.find((item) => item.id === shared.poi)
       if (found) engine.flyToPoi(found)
     }
-    setReady(true)
     window.setTimeout(() => {
       const current = engine.getDateTime()
       setMinutes(current.minutes)
@@ -312,7 +319,7 @@ export default function App() {
           <Crest />
           <div>
             <strong>Estadio Alberto Gallardo · Sporting Cristal</strong>
-            <span>San Martín de Porres · Lima</span>
+            <span>San Martín de Porres · Lima · v2.0</span>
           </div>
         </div>
         <div className="presets">
@@ -580,7 +587,19 @@ export default function App() {
         </div>
       )}
 
-      {!ready && <div className="toast glass">Cargando el Gallardo…</div>}
+      {!ready && (
+        <div className="loader" role="status" aria-live="polite">
+          <div className="loader-card glass">
+            <Crest />
+            <strong>Cargando el Gallardo v2.0</strong>
+            <p>Descargando el modelo 3D del estadio…</p>
+            <div className="loader-bar" aria-hidden="true">
+              <span style={{ width: `${Math.round(loadProgress * 100)}%` }} />
+            </div>
+            <small>{loadError || `${Math.round(loadProgress * 100)}%`}</small>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

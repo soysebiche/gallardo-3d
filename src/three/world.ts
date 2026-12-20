@@ -8,29 +8,17 @@ import {
   asphaltMaps,
   buildingMaps,
   canvasTexture,
-  canopyTexture,
   concreteMaps,
   crestTexture,
-  cristalBannerTexture,
-  estadioSignTexture,
-  facadeTexture,
   foliageTexture,
-  gateSignTexture,
   grassMaps,
   ledSponsorTexture,
   netTexture,
-  roofMaps,
-  safetyNetTexture,
-  scoreboardTexture,
   sponsorTexture,
-  staticSponsorTexture,
-  stoneMaps,
   tacticalBoardTexture,
-  taludMaps,
   technicalAreaTexture,
   tunnelStripeTexture,
   waterBump,
-  xtremoTexture,
 } from './textures'
 
 export interface SeatRecord {
@@ -56,12 +44,14 @@ export interface WorldHandles {
   crowd: THREE.Group
   flags: THREE.Mesh[]
   ledBoards: Array<{ material: THREE.MeshStandardMaterial; index: number }>
+  scoreboard: THREE.MeshStandardMaterial | null
+  interiorBlockers: THREE.Object3D[]
+  interiors: THREE.Group
+  attachModel: (model: THREE.Object3D) => void
 }
 
 const CELESTE = 0x00a8e8
 const WHITE = 0xf4fbff
-const YELLOW = 0xf5c518
-const RAIL = 0x123a5c
 
 function addBox(
   parent: THREE.Object3D,
@@ -168,10 +158,7 @@ function buildPitch(root: THREE.Group): void {
     }
   }
 
-  addDugout(root, -12.2, -HALF_W - 2.55, true)
-  addDugout(root, 12.2, -HALF_W - 2.55, false)
   addTechnicalArea(root)
-  addRailings(root)
 }
 
 function addGoal(root: THREE.Group, goalU: number): void {
@@ -215,55 +202,6 @@ function addGoal(root: THREE.Group, goalU: number): void {
   }
 }
 
-function addDugout(root: THREE.Group, u: number, v: number, home: boolean): void {
-  const accent = home ? CELESTE : 0xe07a2f
-  const frame = new THREE.MeshStandardMaterial({ color: 0xdbe7ee, metalness: 0.42, roughness: 0.32 })
-  const canopy = new THREE.MeshStandardMaterial({
-    map: canopyTexture(home ? 'rgba(0,168,232,0.55)' : 'rgba(224,122,47,0.55)'),
-    color: home ? 0xbfe9fb : 0xffd7b0,
-    transparent: true,
-    opacity: 0.62,
-    roughness: 0.18,
-    metalness: 0.08,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  })
-  addBox(root, 8.1, 0.16, 1.85, new THREE.MeshStandardMaterial({ color: 0x1b3f5c, roughness: 0.55 }), u, v, 0.1, false)
-  addBox(root, 7.6, 0.08, 1.7, new THREE.MeshStandardMaterial({ color: accent, roughness: 0.42 }), u, v, 0.2, false)
-  for (let i = 0; i < 9; i++) {
-    const seatU = u - 3.2 + i * 0.8
-    addBox(root, 0.62, 0.38, 0.48, new THREE.MeshStandardMaterial({ color: home ? 0x0b6f98 : 0x9a4b16, roughness: 0.48 }), seatU, v + 0.18, 0.46, false)
-    addBox(root, 0.62, 0.42, 0.08, new THREE.MeshStandardMaterial({ color: home ? CELESTE : 0xf0a15a, roughness: 0.45 }), seatU, v + 0.42, 0.78, false)
-  }
-  const arch = new THREE.Mesh(new THREE.CylinderGeometry(1.28, 1.28, 8.0, 22, 1, true, 0, Math.PI), canopy)
-  arch.position.copy(pitchToWorld(u, v - 0.08, 0.22))
-  arch.rotation.z = Math.PI / 2
-  arch.rotation.y = yawFromPitch()
-  arch.castShadow = true
-  root.add(arch)
-  for (const du of [-3.9, 3.9]) {
-    addBox(root, 0.08, 1.35, 1.7, frame, u + du, v - 0.05, 0.78, false)
-  }
-  for (let i = 0; i < 5; i++) {
-    const rib = new THREE.Mesh(new THREE.TorusGeometry(1.28, 0.035, 6, 18, Math.PI), frame)
-    rib.position.copy(pitchToWorld(u - 3.2 + i * 1.6, v - 0.08, 0.22))
-    rib.rotation.y = yawFromPitch()
-    rib.rotation.z = Math.PI / 2
-    root.add(rib)
-  }
-  const stripe = addBox(root, 8.05, 0.12, 0.08, new THREE.MeshStandardMaterial({ color: accent, roughness: 0.4 }), u, v - 1.28, 1.42, false)
-  stripe.castShadow = false
-  const tag = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.8, 0.42),
-    new THREE.MeshStandardMaterial({
-      map: sponsorTexture(home ? 'SPORTING CRISTAL' : 'VISITA', home ? '#0b6f98' : '#c45d16', '#ffffff'),
-      roughness: 0.42,
-    }),
-  )
-  placeFacing(tag, u, v - 1.34, 1.18, 'ese')
-  root.add(tag)
-}
-
 function addTechnicalArea(root: THREE.Group): void {
   const chalk = new THREE.MeshStandardMaterial({
     map: technicalAreaTexture(),
@@ -288,491 +226,6 @@ function addTechnicalArea(root: THREE.Group): void {
   )
   placeFacing(tableSign, 0, -HALF_W - 2.52, 0.86, 'ese')
   root.add(tableSign)
-}
-
-function addRailings(root: THREE.Group): void {
-  const mat = new THREE.MeshStandardMaterial({ color: RAIL, roughness: 0.42, metalness: 0.28 })
-  const rails: Array<{ u0: number; v0: number; u1: number; v1: number }> = [
-    { u0: -HALF_L - 1.6, v0: -HALF_W - 1.7, u1: HALF_L + 1.6, v1: -HALF_W - 1.7 },
-    { u0: -HALF_L - 1.6, v0: HALF_W + 1.7, u1: HALF_L + 1.6, v1: HALF_W + 1.7 },
-    { u0: HALF_L + 1.7, v0: -HALF_W - 1.6, u1: HALF_L + 1.7, v1: HALF_W + 1.6 },
-    { u0: -HALF_L - 1.7, v0: -HALF_W - 1.6, u1: -HALF_L - 1.7, v1: HALF_W + 1.6 },
-  ]
-  for (const rail of rails) {
-    const a = pitchToWorld(rail.u0, rail.v0, 0.85)
-    const b = pitchToWorld(rail.u1, rail.v1, 0.85)
-    const len = a.distanceTo(b)
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, 0.08, 0.08), mat)
-    mesh.position.copy(a.clone().add(b).multiplyScalar(0.5))
-    mesh.lookAt(b)
-    mesh.rotateY(Math.PI / 2)
-    root.add(mesh)
-    const posts = Math.max(2, Math.round(len / 4))
-    for (let i = 0; i <= posts; i++) {
-      const t = i / posts
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.05, 0.07), mat)
-      post.position.lerpVectors(a, b, t)
-      post.position.y = 0.52
-      root.add(post)
-    }
-  }
-}
-
-function buildStandBlock(
-  root: THREE.Group,
-  occluders: THREE.Object3D[],
-  opts: { u0: number; u1: number; vInner: number; vOuter: number; rows: number; baseH: number; rise: number; tint: [number, number, number]; wallTint: [number, number, number] },
-): void {
-  const depth = Math.abs(opts.vOuter - opts.vInner)
-  const sign = opts.vOuter > opts.vInner ? 1 : -1
-  const length = Math.abs(opts.u1 - opts.u0)
-  const midU = (opts.u0 + opts.u1) / 2
-  const riser = applyPbr(concreteMaps(opts.tint, true), { roughness: 0.82, bumpScale: 0.06 })
-  const wallMat = applyPbr(concreteMaps(opts.wallTint, true), { roughness: 0.74, bumpScale: 0.05 })
-  for (let r = 0; r < opts.rows; r++) {
-    const v = opts.vInner + sign * ((r + 0.5) * (depth / opts.rows))
-    const y = opts.baseH + r * opts.rise
-    const tier = addBox(root, length, opts.rise + 0.08, depth / opts.rows + 0.02, riser, midU, v, y)
-    occluders.push(tier)
-  }
-  const backH = opts.baseH + opts.rows * opts.rise + 1.6
-  const wall = addBox(root, length + 0.4, backH, 0.45, wallMat, midU, opts.vOuter + sign * 0.2, backH / 2)
-  occluders.push(wall)
-}
-
-function buildEndStand(
-  root: THREE.Group,
-  occluders: THREE.Object3D[],
-  opts: { v0: number; v1: number; uInner: number; uOuter: number; rows: number; tint: [number, number, number]; wallTint: [number, number, number] },
-): void {
-  const depth = Math.abs(opts.uOuter - opts.uInner)
-  const sign = opts.uOuter > opts.uInner ? 1 : -1
-  const width = Math.abs(opts.v1 - opts.v0)
-  const midV = (opts.v0 + opts.v1) / 2
-  const riser = applyPbr(concreteMaps(opts.tint, true), { roughness: 0.82, bumpScale: 0.06 })
-  for (let r = 0; r < opts.rows; r++) {
-    const u = opts.uInner + sign * ((r + 0.5) * (depth / opts.rows))
-    const y = 0.7 + r * 0.38
-    const tier = addBox(root, depth / opts.rows + 0.02, 0.46, width, riser, u, midV, y)
-    occluders.push(tier)
-  }
-  const backH = 0.7 + opts.rows * 0.38 + 1.8
-  const wall = addBox(
-    root,
-    0.5,
-    backH,
-    width + 0.6,
-    applyPbr(concreteMaps(opts.wallTint, true), { roughness: 0.74 }),
-    opts.uOuter + sign * 0.3,
-    midV,
-    backH / 2,
-  )
-  occluders.push(wall)
-}
-
-function roofHeight(t: number): number {
-  return 9.4 + 6.6 * Math.sin(Math.PI * (0.12 + 0.78 * t))
-}
-
-function buildRoof(root: THREE.Group, occluders: THREE.Object3D[]): void {
-  const u0 = -54
-  const u1 = 54
-  const vBack = -59.2
-  const vFront = -37.4
-  const nu = 42
-  const nv = 16
-  const positions: number[] = []
-  const indices: number[] = []
-  const uvs: number[] = []
-  for (let i = 0; i <= nu; i++) {
-    const u = u0 + ((u1 - u0) * i) / nu
-    for (let j = 0; j <= nv; j++) {
-      const t = j / nv
-      const v = vBack + (vFront - vBack) * t
-      const y = roofHeight(t)
-      const p = pitchToWorld(u, v, y)
-      positions.push(p.x, p.y, p.z)
-      uvs.push(i / nu, t)
-    }
-  }
-  for (let i = 0; i < nu; i++) {
-    for (let j = 0; j < nv; j++) {
-      const a = i * (nv + 1) + j
-      const b = a + nv + 1
-      indices.push(a, b, a + 1, b, b + 1, a + 1)
-    }
-  }
-  const geo = new THREE.BufferGeometry()
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
-  geo.setIndex(indices)
-  geo.computeVertexNormals()
-  const roof = new THREE.Mesh(
-    geo,
-    applyPbr(roofMaps(), { roughness: 0.36, metalness: 0.16, bumpScale: 0.12, side: THREE.DoubleSide }),
-  )
-  roof.castShadow = true
-  roof.receiveShadow = true
-  root.add(roof)
-  occluders.push(roof)
-
-  const under = roof.clone()
-  under.material = new THREE.MeshStandardMaterial({ color: 0x24303a, roughness: 0.68, metalness: 0.18, side: THREE.BackSide })
-  under.position.y -= 0.08
-  root.add(under)
-
-  const trussMat = new THREE.MeshStandardMaterial({ color: 0x2c3a46, metalness: 0.52, roughness: 0.36 })
-  for (const u of [-48, -36, -24, -12, 0, 12, 24, 36, 48]) {
-    const pts: THREE.Vector3[] = []
-    for (let j = 0; j <= 16; j++) {
-      const t = j / 16
-      const v = vBack + (vFront - vBack) * t
-      pts.push(pitchToWorld(u, v, roofHeight(t) - 0.28))
-    }
-    const curve = new THREE.CatmullRomCurve3(pts)
-    const rib = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.1, 7, false), trussMat)
-    rib.castShadow = true
-    root.add(rib)
-    for (let j = 2; j < 15; j += 3) {
-      const t = j / 16
-      const v = vBack + (vFront - vBack) * t
-      addBox(root, 0.06, 0.55, 0.06, trussMat, u, v, roofHeight(t) - 0.55, false)
-    }
-  }
-  for (const t of [0.18, 0.36, 0.54, 0.72, 0.88]) {
-    const v = vBack + (vFront - vBack) * t
-    const y = roofHeight(t) - 0.32
-    addBox(root, 108, 0.08, 0.08, trussMat, 0, v, y, false)
-  }
-
-  const lip = addBox(root, 108, 0.35, 0.55, applyPbr(concreteMaps([232, 238, 242], true), { roughness: 0.4 }), 0, vFront, roofHeight(1) - 0.1)
-  occluders.push(lip)
-
-  for (const u of [-48, -24, 0, 24, 48]) {
-    addBox(root, 0.28, 9.2, 0.28, new THREE.MeshStandardMaterial({ color: 0x4b5b66, metalness: 0.4, roughness: 0.4 }), u, -58.6, 4.7)
-  }
-
-  const fascia = new THREE.Mesh(
-    new THREE.PlaneGeometry(72, 7.2),
-    new THREE.MeshStandardMaterial({ map: facadeTexture(), roughness: 0.55 }),
-  )
-  placeFacing(fascia, 0, -60.4, 6.4, 'wnw')
-  root.add(fascia)
-
-  const facadeWall = addBox(root, 108, 8.4, 0.5, applyPbr(concreteMaps([20, 150, 196], true), { roughness: 0.7 }), 0, -60.1, 4.2)
-  occluders.push(facadeWall)
-}
-
-function buildPressAndPalco(root: THREE.Group, occluders: THREE.Object3D[]): void {
-  const cabinMat = applyPbr(concreteMaps([247, 251, 255], true), { roughness: 0.38 })
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0xd7e3ea, metalness: 0.38, roughness: 0.28 })
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: 0x9ad8f5,
-    transparent: true,
-    opacity: 0.38,
-    metalness: 0.62,
-    roughness: 0.06,
-  })
-  const goldGlass = new THREE.MeshStandardMaterial({
-    color: 0xf3e2b0,
-    transparent: true,
-    opacity: 0.34,
-    metalness: 0.48,
-    roughness: 0.08,
-  })
-  for (let i = -2; i <= 2; i++) {
-    const cabin = addBox(root, 4.6, 2.45, 3.25, cabinMat, i * 8.5, -56.55, 12.55)
-    occluders.push(cabin)
-    addBox(root, 4.7, 0.12, 3.35, frameMat, i * 8.5, -56.55, 13.82, false)
-    const glass = addBox(root, 3.7, 1.45, 0.06, glassMat, i * 8.5, -54.82, 12.62, false)
-    glass.castShadow = false
-    addBox(root, 0.08, 1.5, 0.08, frameMat, i * 8.5 - 1.85, -54.8, 12.62, false)
-    addBox(root, 0.08, 1.5, 0.08, frameMat, i * 8.5 + 1.85, -54.8, 12.62, false)
-    addBox(root, 3.85, 0.07, 0.08, frameMat, i * 8.5, -54.8, 13.38, false)
-    addBox(root, 3.85, 0.07, 0.08, frameMat, i * 8.5, -54.8, 11.88, false)
-    const label = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.4, 0.28),
-      new THREE.MeshStandardMaterial({ map: sponsorTexture(i === 0 ? 'TV / VAR' : 'PRENSA', '#0b3a52', '#f8fafc'), roughness: 0.4 }),
-    )
-    placeFacing(label, i * 8.5, -54.76, 13.55, 'ese')
-    root.add(label)
-  }
-  for (let i = -3; i <= 3; i++) {
-    const palco = addBox(root, 5.35, 2.55, 3.5, cabinMat, i * 7.25, -53.15, 10.62)
-    occluders.push(palco)
-    const glass = addBox(root, 4.55, 1.62, 0.06, glassMat, i * 7.25, -51.32, 10.68, false)
-    glass.castShadow = false
-    addBox(root, 4.7, 0.08, 0.08, frameMat, i * 7.25, -51.3, 11.52, false)
-    addBox(root, 0.07, 1.66, 0.07, frameMat, i * 7.25, -51.3, 10.68, false)
-  }
-  for (let i = -2; i <= 2; i++) {
-    const exp = addBox(root, 5.1, 2.2, 2.8, applyPbr(concreteMaps([255, 248, 230], true), { roughness: 0.36 }), i * 6.4, -55.35, 9.15)
-    occluders.push(exp)
-    const glass = addBox(root, 4.3, 1.35, 0.06, goldGlass, i * 6.4, -53.88, 9.2, false)
-    glass.castShadow = false
-    const plate = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.2, 0.28),
-      new THREE.MeshStandardMaterial({ map: sponsorTexture('EXPERIENSCIA', '#8a6a22', '#fff7d6'), roughness: 0.4 }),
-    )
-    placeFacing(plate, i * 6.4, -53.84, 10.05, 'ese')
-    root.add(plate)
-  }
-}
-
-function buildOrienteDetails(root: THREE.Group): void {
-  const stairMat = new THREE.MeshStandardMaterial({ color: YELLOW, roughness: 0.48, metalness: 0.08 })
-  for (const u of [-40, -24, -8, 8, 24, 40]) {
-    for (let s = 0; s < 10; s++) {
-      addBox(root, 1.15, 0.16, 0.42, stairMat, u, 42.2 + s * 0.72, 0.7 + s * 0.38, false)
-    }
-    addBox(root, 0.08, 4.4, 0.08, stairMat, u - 0.58, 45.6, 2.6, false)
-    addBox(root, 0.08, 4.4, 0.08, stairMat, u + 0.58, 45.6, 2.6, false)
-  }
-  addBox(root, 104, 2.4, 0.35, applyPbr(concreteMaps([126, 200, 227], true), { roughness: 0.7 }), 0, 57.4, 8.4)
-  const panels = ['1xBet', 'Alkofarma', 'GWM', 'Puma', 'Caja Piura']
-  panels.forEach((label, i) => {
-    const panel = new THREE.Mesh(
-      new THREE.PlaneGeometry(16.4, 1.55),
-      new THREE.MeshStandardMaterial({ map: staticSponsorTexture(label), roughness: 0.42 }),
-    )
-    placeFacing(panel, -40 + i * 20, 57.12, 8.5, 'wnw')
-    root.add(panel)
-  })
-}
-
-function buildScoreboard(root: THREE.Group): void {
-  addBox(root, 0.7, 3.2, 0.7, new THREE.MeshStandardMaterial({ color: 0x1f2933, roughness: 0.5, metalness: 0.3 }), -5.2, 58.2, 10.6)
-  addBox(root, 0.7, 3.2, 0.7, new THREE.MeshStandardMaterial({ color: 0x1f2933, roughness: 0.5, metalness: 0.3 }), 5.2, 58.2, 10.6)
-  addBox(root, 13.2, 6.6, 0.45, new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.4, metalness: 0.25 }), 0, 58.1, 13.4)
-  const board = new THREE.Mesh(
-    new THREE.PlaneGeometry(12.2, 5.7),
-    new THREE.MeshStandardMaterial({
-      map: scoreboardTexture(),
-      emissive: 0x1a4d73,
-      emissiveIntensity: 0.55,
-      roughness: 0.28,
-    }),
-  )
-  placeFacing(board, 0, 57.8, 13.4, 'wnw')
-  root.add(board)
-}
-
-function buildPopularCurve(root: THREE.Group, occluders: THREE.Object3D[]): void {
-  const rows = 11
-  const steps = 16
-  const riser = applyPbr(concreteMaps([126, 200, 227], true), { roughness: 0.8 })
-  for (let r = 0; r < rows; r++) {
-    const radius = 6.4 + r * 0.68
-    const y = 0.72 + r * 0.36
-    for (let i = 0; i <= steps; i++) {
-      const a = (i / steps) * (Math.PI / 2)
-      const u = HALF_L + 2.2 + Math.cos(a) * radius
-      const v = 31.2 + Math.sin(a) * radius
-      const tier = addBox(root, 2.1, 0.4, 1.35, riser, u, v, y)
-      occluders.push(tier)
-    }
-  }
-  const banner = new THREE.Mesh(
-    new THREE.PlaneGeometry(10, 2.1),
-    new THREE.MeshStandardMaterial({ map: xtremoTexture(), roughness: 0.6, side: THREE.DoubleSide }),
-  )
-  placeFacing(banner, HALF_L + 18.4, -18, 6.4, 'ssw')
-  root.add(banner)
-  addBox(root, 1.2, 7.5, 18, applyPbr(concreteMaps([154, 163, 168], false), { roughness: 0.9, bumpScale: 0.1 }), HALF_L + 20.2, -8, 3.8)
-}
-
-function buildSurTalud(root: THREE.Group, occluders: THREE.Object3D[]): void {
-  const positions: number[] = []
-  const indices: number[] = []
-  const uvs: number[] = []
-  const v0 = -34
-  const v1 = 34
-  const steps = 20
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps
-    const v = v0 + (v1 - v0) * t
-    const inner = pitchToWorld(-(HALF_L + 3.2), v, 0.15)
-    const outer = pitchToWorld(-(HALF_L + 12.4), v, 4.6)
-    positions.push(inner.x, inner.y, inner.z, outer.x, outer.y, outer.z)
-    uvs.push(t, 0, t, 1)
-    if (i < steps) {
-      const a = i * 2
-      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2)
-    }
-  }
-  const geo = new THREE.BufferGeometry()
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
-  geo.setIndex(indices)
-  geo.computeVertexNormals()
-  const talud = new THREE.Mesh(geo, applyPbr(taludMaps(), { roughness: 0.8, bumpScale: 0.07, side: THREE.DoubleSide }))
-  talud.receiveShadow = true
-  talud.castShadow = true
-  root.add(talud)
-  occluders.push(talud)
-
-  const topWall = addBox(root, 0.45, 2.2, 70, applyPbr(concreteMaps([143, 212, 234], true), { roughness: 0.76 }), -(HALF_L + 12.8), 0, 5.6)
-  occluders.push(topWall)
-
-  const signBoard = addBox(root, 0.32, 4.2, 14.4, applyPbr(concreteMaps([247, 251, 255], true)), -(HALF_L + 11.7), -16.5, 7.6)
-  occluders.push(signBoard)
-  const sign = new THREE.Mesh(
-    new THREE.PlaneGeometry(14, 3.9),
-    new THREE.MeshStandardMaterial({ map: estadioSignTexture(), roughness: 0.5, side: THREE.DoubleSide }),
-  )
-  placeFacing(sign, -(HALF_L + 11.45), -16.5, 7.6, 'nne')
-  root.add(sign)
-
-  const bannerBoard = addBox(root, 0.32, 4.6, 20.4, new THREE.MeshStandardMaterial({ color: 0x0b3f78, roughness: 0.5 }), -(HALF_L + 11.7), 9.4, 7.7)
-  occluders.push(bannerBoard)
-  const banner = new THREE.Mesh(
-    new THREE.PlaneGeometry(20, 4.3),
-    new THREE.MeshStandardMaterial({ map: cristalBannerTexture(), roughness: 0.5, side: THREE.DoubleSide }),
-  )
-  placeFacing(banner, -(HALF_L + 11.45), 9.4, 7.7, 'nne')
-  root.add(banner)
-
-  const nameCorners = [
-    pitchToWorld(-(HALF_L + 9.4), -20, 5.25),
-    pitchToWorld(-(HALF_L + 9.4), 20, 5.25),
-    pitchToWorld(-(HALF_L + 12.2), 20, 5.25),
-    pitchToWorld(-(HALF_L + 12.2), -20, 5.25),
-  ]
-  const nameGeo = new THREE.BufferGeometry()
-  nameGeo.setAttribute('position', new THREE.Float32BufferAttribute([
-    nameCorners[0].x, nameCorners[0].y, nameCorners[0].z,
-    nameCorners[1].x, nameCorners[1].y, nameCorners[1].z,
-    nameCorners[2].x, nameCorners[2].y, nameCorners[2].z,
-    nameCorners[3].x, nameCorners[3].y, nameCorners[3].z,
-  ], 3))
-  nameGeo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2))
-  nameGeo.setIndex([0, 1, 2, 0, 2, 3])
-  nameGeo.computeVertexNormals()
-  const aerialName = new THREE.Mesh(
-    nameGeo,
-    new THREE.MeshStandardMaterial({
-      map: canvasTexture((ctx, w, h) => {
-        ctx.fillStyle = '#e8f7ff'
-        ctx.fillRect(0, 0, w, h)
-        ctx.fillStyle = '#0b4f6c'
-        ctx.font = 'bold 52px Arial, sans-serif'
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        ctx.fillText('ESTADIO ALBERTO GALLARDO', w / 2, h / 2)
-      }, 1024, 128),
-      roughness: 0.6,
-      side: THREE.DoubleSide,
-    }),
-  )
-  root.add(aerialName)
-
-  const boardMat = new THREE.MeshStandardMaterial({ color: 0x111418, roughness: 0.55 })
-  addBox(root, 0.18, 1.05, 68, boardMat, -(HALF_L + 2.15), 0, 0.58, false)
-
-  const netMat = new THREE.MeshStandardMaterial({
-    map: safetyNetTexture(),
-    transparent: true,
-    opacity: 0.92,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-    alphaTest: 0.12,
-    roughness: 0.7,
-  })
-  for (const v of [-34.4, 34.4]) {
-    const net = new THREE.Mesh(new THREE.PlaneGeometry(12.2, 7.1), netMat)
-    placeFacing(net, -(HALF_L + 7.8), v, 3.55, v < 0 ? 'ese' : 'wnw')
-    root.add(net)
-    addBox(root, 0.12, 7.1, 0.12, new THREE.MeshStandardMaterial({ color: 0x1f2933 }), -(HALF_L + 3.2), v, 3.55, false)
-    addBox(root, 0.12, 7.1, 0.12, new THREE.MeshStandardMaterial({ color: 0x1f2933 }), -(HALF_L + 12.2), v, 3.55, false)
-  }
-}
-
-function buildSafetyNets(root: THREE.Group): void {
-  const netMat = new THREE.MeshStandardMaterial({
-    map: safetyNetTexture(),
-    transparent: true,
-    opacity: 0.9,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-    alphaTest: 0.12,
-    roughness: 0.72,
-  })
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x1f2933, metalness: 0.35, roughness: 0.4 })
-  const ends: Array<{ u: number; face: 'nne' | 'ssw' }> = [
-    { u: HALF_L + 3.15, face: 'ssw' },
-    { u: -(HALF_L + 3.15), face: 'nne' },
-  ]
-  for (const end of ends) {
-    const net = new THREE.Mesh(new THREE.PlaneGeometry(28, 7.4), netMat)
-    placeFacing(net, end.u, 0, 3.75, end.face)
-    root.add(net)
-    for (const v of [-14, 0, 14]) {
-      addBox(root, 0.1, 7.4, 0.1, poleMat, end.u, v, 3.7, false)
-    }
-  }
-  for (const su of [-1, 1]) {
-    for (const sv of [-1, 1]) {
-      const net = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 6.6), netMat)
-      placeFacing(net, su * (HALF_L + 2.4), sv * (HALF_W + 3.4), 3.35, sv < 0 ? 'ese' : 'wnw')
-      root.add(net)
-    }
-  }
-}
-
-function buildFacadeAndGates(root: THREE.Group, occluders: THREE.Object3D[]): void {
-  const celeste = applyPbr(concreteMaps([20, 150, 196], true), { roughness: 0.7 })
-  const white = applyPbr(concreteMaps([236, 244, 248], true), { roughness: 0.62 })
-  const canopyMat = new THREE.MeshStandardMaterial({ color: 0xf4fbff, roughness: 0.38, metalness: 0.12 })
-  const dark = new THREE.MeshStandardMaterial({ color: 0x123044, roughness: 0.45, metalness: 0.18 })
-
-  for (let i = 0; i < 16; i++) {
-    const u = -48 + i * 6.4
-    const bay = addBox(root, 6.1, 7.6, 0.42, i % 2 === 0 ? celeste : white, u, -76.4, 3.8)
-    occluders.push(bay)
-  }
-  addBox(root, 104, 0.28, 0.55, white, 0, -76.4, 7.7, false)
-
-  const gates: Array<{ u: number; v: number; face: 'wnw' | 'ese' | 'ssw'; title: string; subtitle: string }> = [
-    { u: -22, v: -76.15, face: 'wnw', title: 'ACCESO OCCIDENTE', subtitle: 'TRIBUNA ALFREDO QUESADA' },
-    { u: 0, v: -76.15, face: 'wnw', title: 'ACCESO PREFERENCIAL', subtitle: 'PALCOS Y PRENSA' },
-    { u: 22, v: -76.15, face: 'wnw', title: 'ACCESO OCCIDENTE', subtitle: 'BOLETERÍA Y TORNIQUETES' },
-    { u: 0, v: 60.6, face: 'ese', title: 'ACCESO ORIENTE', subtitle: 'TRIBUNA JULIO CÉSAR URIBE' },
-    { u: HALF_L + 21.4, v: 0, face: 'ssw', title: 'ACCESO POPULAR NORTE', subtitle: 'TRIBUNA ROBERTO PALACIOS' },
-  ]
-  gates.forEach((gate) => {
-    const alongU = gate.face === 'ssw'
-    addBox(root, alongU ? 0.5 : 8.4, 3.4, alongU ? 8.4 : 0.5, dark, gate.u, gate.v, 1.7)
-    addBox(root, alongU ? 1.8 : 9.2, 0.18, alongU ? 9.2 : 1.8, canopyMat, gate.u + (gate.face === 'wnw' ? 0 : gate.face === 'ese' ? 0 : -1.1), gate.v + (gate.face === 'wnw' ? -1.15 : gate.face === 'ese' ? 1.15 : 0), 3.55, false)
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(7.4, 1.7),
-      new THREE.MeshStandardMaterial({ map: gateSignTexture(gate.title, gate.subtitle), roughness: 0.42 }),
-    )
-    const signV = gate.face === 'wnw' ? gate.v - 0.55 : gate.face === 'ese' ? gate.v + 0.55 : gate.v
-    const signU = gate.face === 'ssw' ? gate.u + 0.55 : gate.u
-    placeFacing(sign, signU, signV, 5.35, gate.face)
-    root.add(sign)
-    for (let t = -2; t <= 2; t++) {
-      if (alongU) addBox(root, 0.18, 1.15, 0.18, dark, gate.u - 0.4, gate.v + t * 1.15, 0.62, false)
-      else addBox(root, 0.18, 1.15, 0.18, dark, gate.u + t * 1.15, gate.v + (gate.face === 'wnw' ? -0.55 : 0.55), 0.62, false)
-    }
-  })
-
-  const crestWest = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.4, 3.4),
-    new THREE.MeshStandardMaterial({ map: crestTexture(), roughness: 0.4 }),
-  )
-  placeFacing(crestWest, -40, -76.7, 5.4, 'wnw')
-  root.add(crestWest)
-  const crestWest2 = crestWest.clone()
-  placeFacing(crestWest2, 40, -76.7, 5.4, 'wnw')
-  root.add(crestWest2)
-
-  const streetSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(28, 3.2),
-    new THREE.MeshStandardMaterial({ map: facadeTexture(), roughness: 0.48 }),
-  )
-  placeFacing(streetSign, 0, -76.72, 6.55, 'wnw')
-  root.add(streetSign)
 }
 
 function buildSponsors(root: THREE.Group): Array<{ material: THREE.MeshStandardMaterial; index: number }> {
@@ -819,32 +272,58 @@ function buildSponsors(root: THREE.Group): Array<{ material: THREE.MeshStandardM
   return ledBoards
 }
 
-function sectorBand(sector: SectorDef): { u0: number; u1: number; vInner: number; rows: number } | null {
+const OCC_IN = -40.8
+const OCC_TREAD = 0.86
+const OCC_RISE = 0.41
+const OCC_BASE = 0.62
+const OCC_STAIRS = [-46, -36, -26, -15, -5, 5, 15, 26, 36, 46]
+const ORI_IN = 40.6
+const ORI_TREAD = 0.86
+const ORI_RISE = 0.39
+const ORI_BASE = 0.55
+const ORI_STAIRS = [-44, -33, -22, -11, 0, 11, 22, 33, 44]
+const PN_IN = HALF_L + 4.6
+const PN_TREAD = 0.8
+const PN_RISE = 0.38
+const PN_BASE = 0.6
+const PN_STAIRS = [-25, -15, -5, 5, 15, 25]
+
+function avoidAisles(u: number, aisles: number[], gap = 0.85): number {
+  for (const aisle of aisles) {
+    if (Math.abs(u - aisle) < gap) return u + (u >= aisle ? gap : -gap)
+  }
+  return u
+}
+
+function bowlSeat(inner: number, sign: number, row: number, tread: number, rise: number, base: number): { depth: number; y: number } {
+  return {
+    depth: inner + sign * (row + 0.55) * tread,
+    y: base + row * rise + 0.18,
+  }
+}
+
+function sectorBand(sector: SectorDef): { u0: number; u1: number; row0: number; rows: number } | null {
   switch (sector.id) {
     case 'occidente-lateral':
-      return { u0: -50, u1: 50, vInner: -41.4, rows: sector.rows }
+      return { u0: -50, u1: 50, row0: 0, rows: sector.rows }
     case 'occidente-a':
-      return { u0: 16, u1: 34, vInner: -41.6, rows: sector.rows }
+      return { u0: 16, u1: 33, row0: 0, rows: sector.rows }
     case 'occidente-b':
-      return { u0: 0, u1: 16, vInner: -41.6, rows: sector.rows }
+      return { u0: 0, u1: 16, row0: 0, rows: sector.rows }
     case 'occidente-c':
-      return { u0: -16, u1: 0, vInner: -41.6, rows: sector.rows }
+      return { u0: -16, u1: 0, row0: 0, rows: sector.rows }
     case 'occidente-d':
-      return { u0: -34, u1: -16, vInner: -41.6, rows: sector.rows }
+      return { u0: -33, u1: -16, row0: 0, rows: sector.rows }
     case 'occidente-vip':
-      return { u0: -22, u1: 22, vInner: -48.2, rows: sector.rows }
-    case 'palco-platino':
-      return { u0: -28, u1: 28, vInner: -52.4, rows: sector.rows }
-    case 'experienscia-platino':
-      return { u0: -18, u1: 18, vInner: -54.6, rows: sector.rows }
+      return { u0: -22, u1: 22, row0: 10, rows: sector.rows }
     case 'occidente-conadis':
-      return { u0: -8, u1: 8, vInner: -40.6, rows: 1 }
+      return { u0: -8, u1: 8, row0: 0, rows: 1 }
     case 'oriente-1955':
-      return { u0: -30, u1: 30, vInner: 44.8, rows: sector.rows }
+      return { u0: -30, u1: 30, row0: 5, rows: sector.rows }
     case 'oriente-central':
-      return { u0: -30, u1: 30, vInner: 41.4, rows: sector.rows }
+      return { u0: -30, u1: 30, row0: 0, rows: sector.rows }
     case 'oriente-lateral':
-      return { u0: -50, u1: 50, vInner: 41.6, rows: sector.rows }
+      return { u0: -50, u1: 50, row0: 0, rows: sector.rows }
     default:
       return null
   }
@@ -854,7 +333,14 @@ function buildSeats(root: THREE.Group): { seats: SeatRecord[]; mesh: THREE.Insta
   const seats: SeatRecord[] = []
   const pushSeat = (sector: SectorDef, fila: number, asiento: number, u: number, v: number, y: number) => {
     const position = pitchToWorld(u, v, y)
-    const eye = position.clone().add(new THREE.Vector3(0, 1.15, 0))
+    const eye = position.clone().add(new THREE.Vector3(0, 1.22, 0))
+    if (sector.tribuna === 'Occidente') {
+      eye.copy(pitchToWorld(u, v + 1.35, y + 1.42))
+    } else if (sector.tribuna === 'Popular') {
+      eye.copy(pitchToWorld(u - 0.35, v, y + 1.12))
+    } else {
+      eye.copy(pitchToWorld(u, v - 0.35, y + 1.12))
+    }
     seats.push({
       id: `${sector.id}-${fila}-${asiento}`,
       sectorId: sector.id,
@@ -871,22 +357,36 @@ function buildSeats(root: THREE.Group): { seats: SeatRecord[]; mesh: THREE.Insta
     if (sector.closed) continue
     if (sector.id === 'popular-norte') {
       for (let fila = 1; fila <= sector.rows; fila++) {
-        const u = HALF_L + 5.2 + fila * 0.72
-        const y = 0.85 + fila * 0.38
+        const row = Math.min(12, fila - 1)
+        const seat = bowlSeat(PN_IN, 1, row, PN_TREAD, PN_RISE, PN_BASE)
         for (let asiento = 1; asiento <= sector.seats; asiento++) {
-          const v = -((sector.seats - 1) * 0.52) / 2 + (asiento - 1) * 0.52
-          pushSeat(sector, fila, asiento, u, v, y)
+          const v = avoidAisles(-((sector.seats - 1) * 0.52) / 2 + (asiento - 1) * 0.52, PN_STAIRS)
+          pushSeat(sector, fila, asiento, seat.depth, v, seat.y)
+        }
+      }
+      continue
+    }
+    if (sector.id === 'palco-platino' || sector.id === 'experienscia-platino') {
+      const y = sector.id === 'palco-platino' ? 8.72 : 8.58
+      const v = sector.id === 'palco-platino' ? -53.55 : -53.85
+      for (let fila = 1; fila <= sector.rows; fila++) {
+        for (let asiento = 1; asiento <= sector.seats; asiento++) {
+          const span = sector.id === 'palco-platino' ? 46 : 34
+          const u = -span / 2 + ((asiento - 0.5) / sector.seats) * span
+          pushSeat(sector, fila, asiento, u, v - (fila - 1) * 0.55, y)
         }
       }
       continue
     }
     const band = sectorBand(sector)
     if (!band) continue
-    const outward = band.vInner < 0 ? -1 : 1
+    const occidente = sector.tribuna === 'Occidente'
     const lateralOnly = sector.id === 'occidente-lateral' || sector.id === 'oriente-lateral'
     for (let fila = 1; fila <= band.rows; fila++) {
-      const v = band.vInner + outward * (fila - 0.35) * 0.78
-      const y = 1.05 + fila * 0.4 + (sector.id === 'palco-platino' || sector.id === 'occidente-vip' || sector.id === 'experienscia-platino' ? 3.2 : 0)
+      const row = Math.min(occidente ? 15 : 12, band.row0 + fila - 1)
+      const seat = occidente
+        ? bowlSeat(OCC_IN, -1, row, OCC_TREAD, OCC_RISE, OCC_BASE)
+        : bowlSeat(ORI_IN, 1, row, ORI_TREAD, ORI_RISE, ORI_BASE)
       const count = sector.seats
       for (let asiento = 1; asiento <= count; asiento++) {
         let u = band.u0 + ((asiento - 0.5) / count) * (band.u1 - band.u0)
@@ -895,7 +395,8 @@ function buildSeats(root: THREE.Group): { seats: SeatRecord[]; mesh: THREE.Insta
           if (asiento <= half) u = -50 + ((asiento - 0.5) / half) * 16
           else u = 34 + ((asiento - half - 0.5) / half) * 16
         }
-        pushSeat(sector, fila, asiento, u, v, y)
+        u = avoidAisles(u, occidente ? OCC_STAIRS : ORI_STAIRS)
+        pushSeat(sector, fila, asiento, u, seat.depth, seat.y)
       }
     }
   }
@@ -923,6 +424,7 @@ function buildSeats(root: THREE.Group): { seats: SeatRecord[]; mesh: THREE.Insta
   })
   mesh.instanceMatrix.needsUpdate = true
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+  mesh.visible = false
   root.add(mesh)
 
   const highlight = new THREE.Mesh(
@@ -965,12 +467,12 @@ function buildCrowd(root: THREE.Group, seats: SeatRecord[]): { crowd: THREE.Grou
       new THREE.CylinderGeometry(0.03, 0.03, 2.4, 6),
       new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.4 }),
     )
-    const u = HALF_L + 8 + (i % 3) * 1.6
+    const u = PN_IN + 2.4 + (i % 3) * 1.4
     const v = -10 + i * 4.2
-    pole.position.copy(pitchToWorld(u, v, 5.4))
+    pole.position.copy(pitchToWorld(u, v, 7.3))
     crowd.add(pole)
     const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.7, 6, 3), flagMat)
-    cloth.position.copy(pitchToWorld(u + 0.55, v, 6.2))
+    cloth.position.copy(pitchToWorld(u + 0.55, v, 8.15))
     cloth.rotation.y = yawFromPitch()
     cloth.name = 'hincha-flag'
     crowd.add(cloth)
@@ -979,56 +481,63 @@ function buildCrowd(root: THREE.Group, seats: SeatRecord[]): { crowd: THREE.Grou
   return { crowd, flags }
 }
 
-function buildInteriors(root: THREE.Group): void {
+function buildInteriors(root: THREE.Group): THREE.Group {
+  const interiors = new THREE.Group()
+  interiors.name = 'approx-interiors'
+  interiors.visible = false
+  root.add(interiors)
+  root = interiors
   const wall = applyPbr(concreteMaps([231, 246, 252], true), { roughness: 0.68 })
   const floor = new THREE.MeshStandardMaterial({ color: 0x0e7490, roughness: 0.55 })
   const stripe = new THREE.MeshStandardMaterial({ map: tunnelStripeTexture(), roughness: 0.55 })
   const light = new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xdbeafe, emissiveIntensity: 0.85, roughness: 0.3 })
 
-  addBox(root, 4.2, 0.12, 22, floor, 0, -51.5, 0.08, false)
-  addBox(root, 0.18, 3.1, 22, stripe, -2.2, -51.5, 1.55, false)
-  addBox(root, 0.18, 3.1, 22, stripe, 2.2, -51.5, 1.55, false)
-  addBox(root, 4.4, 0.16, 22, wall, 0, -51.5, 3.15, false)
+  // Approximate interiors: the v2 GLB does not model vestuario/túnel, so these volumes stay labeled as such.
+  addBox(root, 4.2, 0.12, 19.2, floor, 0, -48.6, 0.08, false)
+  addBox(root, 0.18, 3.1, 19.2, stripe, -2.2, -48.6, 1.55, false)
+  addBox(root, 0.18, 3.1, 19.2, stripe, 2.2, -48.6, 1.55, false)
+  addBox(root, 4.4, 0.16, 19.2, wall, 0, -48.6, 3.15, false)
   for (let i = 0; i < 6; i++) {
-    addBox(root, 0.18, 0.08, 2.4, light, 0, -44.5 - i * 3.1, 2.95, false)
+    addBox(root, 0.18, 0.08, 2.4, light, 0, -41.4 - i * 2.6, 2.95, false)
   }
   const tunnelCrest = new THREE.Mesh(
     new THREE.PlaneGeometry(1.5, 1.5),
     new THREE.MeshStandardMaterial({ map: crestTexture(), roughness: 0.45 }),
   )
-  placeFacing(tunnelCrest, 0, -48.6, 2.15, 'ese')
+  placeFacing(tunnelCrest, 0, -46.2, 2.15, 'ese')
   root.add(tunnelCrest)
   const tunnelSign = new THREE.Mesh(
     new THREE.PlaneGeometry(3.2, 0.7),
     new THREE.MeshStandardMaterial({ map: sponsorTexture('SALIDA AL CAMPO', '#00A8E8', '#ffffff') }),
   )
-  placeFacing(tunnelSign, 0, -42.2, 2.5, 'ese')
+  placeFacing(tunnelSign, 0, -40.4, 2.5, 'ese')
   root.add(tunnelSign)
 
-  addBox(root, 14, 0.12, 10, floor, 0, -68.5, 0.08, false)
-  addBox(root, 14.2, 3.4, 0.2, wall, 0, -73.6, 1.7, false)
-  addBox(root, 0.2, 3.4, 10, wall, -7.1, -68.5, 1.7, false)
-  addBox(root, 0.2, 3.4, 10, wall, 7.1, -68.5, 1.7, false)
-  addBox(root, 14.2, 0.16, 10, stripe, 0, -68.5, 3.4, false)
+  addBox(root, 14, 0.12, 8.4, floor, 0, -64.2, 0.08, false)
+  addBox(root, 14.2, 3.4, 0.2, wall, 0, -68.3, 1.7, false)
+  addBox(root, 0.2, 3.4, 8.4, wall, -7.1, -64.2, 1.7, false)
+  addBox(root, 0.2, 3.4, 8.4, wall, 7.1, -64.2, 1.7, false)
+  addBox(root, 14.2, 0.16, 8.4, stripe, 0, -64.2, 3.4, false)
   for (let i = 0; i < 8; i++) {
     const u = -5.6 + i * 1.6
-    addBox(root, 1.2, 2.1, 0.55, new THREE.MeshStandardMaterial({ color: i % 2 ? WHITE : CELESTE, roughness: 0.42 }), u, -72.6, 1.15, false)
-    addBox(root, 0.9, 0.08, 0.08, new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.4, roughness: 0.3 }), u, -72.28, 1.35, false)
+    addBox(root, 1.2, 2.1, 0.55, new THREE.MeshStandardMaterial({ color: i % 2 ? WHITE : CELESTE, roughness: 0.42 }), u, -67.4, 1.15, false)
+    addBox(root, 0.9, 0.08, 0.08, new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.4, roughness: 0.3 }), u, -67.08, 1.35, false)
   }
-  addBox(root, 6.5, 0.45, 1.1, new THREE.MeshStandardMaterial({ color: 0x155e75, roughness: 0.5 }), 0, -68.2, 0.4, false)
-  addBox(root, 6.5, 0.12, 0.42, new THREE.MeshStandardMaterial({ color: 0x0e7490, roughness: 0.48 }), 0, -67.55, 0.68, false)
+  addBox(root, 6.5, 0.45, 1.1, new THREE.MeshStandardMaterial({ color: 0x155e75, roughness: 0.5 }), 0, -64.0, 0.4, false)
+  addBox(root, 6.5, 0.12, 0.42, new THREE.MeshStandardMaterial({ color: 0x0e7490, roughness: 0.48 }), 0, -63.35, 0.68, false)
   const board = new THREE.Mesh(
     new THREE.PlaneGeometry(2.8, 1.7),
     new THREE.MeshStandardMaterial({ map: tacticalBoardTexture(), roughness: 0.4 }),
   )
-  placeFacing(board, 5.4, -73.35, 2.05, 'ese')
+  placeFacing(board, 5.4, -68.05, 2.05, 'ese')
   root.add(board)
   const crest = new THREE.Mesh(
     new THREE.PlaneGeometry(2.4, 2.4),
     new THREE.MeshStandardMaterial({ map: crestTexture(), roughness: 0.45 }),
   )
-  placeFacing(crest, 0, -73.4, 2.1, 'ese')
+  placeFacing(crest, 0, -68.1, 2.1, 'ese')
   root.add(crest)
+  return interiors
 }
 
 function ribbon(
@@ -1082,34 +591,6 @@ function pointInRing(x: number, z: number, ring: number[][]): boolean {
   return inside
 }
 
-function addYellowArch(root: THREE.Group, a: THREE.Vector3, b: THREE.Vector3, rise: number): void {
-  const pts: THREE.Vector3[] = []
-  for (let i = 0; i <= 28; i++) {
-    const t = i / 28
-    const p = a.clone().lerp(b, t)
-    p.y = 5.6 + Math.sin(Math.PI * t) * rise
-    pts.push(p)
-  }
-  const curve = new THREE.CatmullRomCurve3(pts)
-  const arch = new THREE.Mesh(
-    new THREE.TubeGeometry(curve, 40, 0.68, 8, false),
-    new THREE.MeshStandardMaterial({ color: YELLOW, metalness: 0.42, roughness: 0.34 }),
-  )
-  arch.castShadow = true
-  root.add(arch)
-  for (let i = 2; i < 26; i += 2) {
-    const t = i / 28
-    const top = a.clone().lerp(b, t)
-    top.y = 5.6 + Math.sin(Math.PI * t) * rise
-    const hanger = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.05, 0.05, Math.max(0.4, top.y - 5.5), 5),
-      new THREE.MeshStandardMaterial({ color: 0xe8c547, metalness: 0.35, roughness: 0.4 }),
-    )
-    hanger.position.set(top.x, (top.y + 5.5) / 2, top.z)
-    root.add(hanger)
-  }
-}
-
 function addTree(root: THREE.Group, x: number, z: number, scale: number, foliage: THREE.Material, trunk: THREE.Material): void {
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * scale, 0.26 * scale, 2.2 * scale, 6), trunk)
   stem.position.set(x, 1.1 * scale - 0.2, z)
@@ -1124,9 +605,27 @@ function addTree(root: THREE.Group, x: number, z: number, scale: number, foliage
   root.add(crown2)
 }
 
+function groundWithHoles(): THREE.BufferGeometry {
+  const shape = new THREE.Shape()
+  shape.absarc(0, 0, 520, 0, Math.PI * 2, false)
+  const hole = (x0: number, z0: number, x1: number, z1: number) => {
+    const path = new THREE.Path()
+    path.moveTo(x0, -z0)
+    path.lineTo(x1, -z0)
+    path.lineTo(x1, -z1)
+    path.lineTo(x0, -z1)
+    path.closePath()
+    shape.holes.push(path)
+  }
+  // Open the south barranco and the Puente del Ejército span so the GLB cliff, river and arches stay visible.
+  hole(-175, 18, 48, 205)
+  hole(150, 42, 230, 175)
+  return new THREE.ShapeGeometry(shape, 48)
+}
+
 function buildSurroundings(root: THREE.Group): { water: THREE.Mesh; uniforms: { uTime: { value: number } } } {
   const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(520, 48),
+    groundWithHoles(),
     applyPbr(concreteMaps([118, 124, 116], false), { roughness: 0.98, bumpScale: 0.04 }),
   )
   ground.rotation.x = -Math.PI / 2
@@ -1134,19 +633,14 @@ function buildSurroundings(root: THREE.Group): { water: THREE.Mesh; uniforms: { 
   ground.receiveShadow = true
   root.add(ground)
 
-  const leisureShape = new THREE.Shape()
-  geometry.leisure.forEach((p, i) => {
-    if (i === 0) leisureShape.moveTo(p[0], -p[1])
-    else leisureShape.lineTo(p[0], -p[1])
-  })
-  const leisure = new THREE.Mesh(
-    new THREE.ShapeGeometry(leisureShape),
-    applyPbr(concreteMaps([154, 158, 150], false), { roughness: 0.92 }),
+  const valley = new THREE.Mesh(
+    new THREE.PlaneGeometry(260, 230),
+    applyPbr(concreteMaps([92, 86, 74], false), { roughness: 0.98 }),
   )
-  leisure.rotation.x = -Math.PI / 2
-  leisure.position.y = -0.01
-  leisure.receiveShadow = true
-  root.add(leisure)
+  valley.rotation.x = -Math.PI / 2
+  valley.position.set(-60, -19.15, 110)
+  valley.receiveShadow = true
+  root.add(valley)
 
   const riverShape = new THREE.Shape()
   geometry.rioWater.forEach((p, i) => {
@@ -1199,48 +693,12 @@ function buildSurroundings(root: THREE.Group): { water: THREE.Mesh; uniforms: { 
   })
   const water = new THREE.Mesh(new THREE.ShapeGeometry(riverShape), waterMat)
   water.rotation.x = -Math.PI / 2
-  water.position.y = -0.18
+  water.position.y = -18.42
   root.add(water)
 
-  const bank = geometry.rioWater.filter((p) => p[1] > 60 && p[1] < 120 && p[0] > -90 && p[0] < 140)
-  const stone = applyPbr(stoneMaps(), { roughness: 0.88, bumpScale: 0.12 })
-  ribbon(bank, 3.4, -0.12, stone, root)
-  ribbon(bank, 1.2, 0.85, applyPbr(concreteMaps([154, 196, 206], true), { roughness: 0.8 }), root)
-
   const asphalt = applyPbr(asphaltMaps(), { roughness: 0.9, bumpScale: 0.05 })
-  geometry.viaEvitamiento.forEach((way) => ribbon(way.pts, 14, 0.05, asphalt, root))
   geometry.lineaAmarilla.forEach((way) => ribbon(way.pts, way.bridge ? 12 : 13, way.bridge ? 4.2 : 0.06, asphalt, root))
   geometry.moralesDuarez.forEach((way) => ribbon(way.pts, 8, 0.04, asphalt, root))
-
-  const deck = geometry.puenteEjercito.find((w) => w.pts.length >= 4)
-  if (deck) {
-    const shape = new THREE.Shape()
-    deck.pts.forEach((p, i) => {
-      if (i === 0) shape.moveTo(p[0], -p[1])
-      else shape.lineTo(p[0], -p[1])
-    })
-    const bridge = new THREE.Mesh(new THREE.ShapeGeometry(shape), asphalt)
-    bridge.rotation.x = -Math.PI / 2
-    bridge.position.y = 5.2
-    bridge.castShadow = true
-    root.add(bridge)
-
-    const leftA = new THREE.Vector3(168.6, 5.6, 54.2)
-    const leftB = new THREE.Vector3(179.2, 5.6, 154.8)
-    const rightA = new THREE.Vector3(201.0, 5.6, 49.3)
-    const rightB = new THREE.Vector3(212.1, 5.6, 150.1)
-    addYellowArch(root, leftA, leftB, 11.5)
-    addYellowArch(root, rightA, rightB, 11.5)
-    const railMat = new THREE.MeshStandardMaterial({ color: YELLOW, metalness: 0.35, roughness: 0.4 })
-    for (const pair of [[leftA, leftB], [rightA, rightB]] as const) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, pair[0].distanceTo(pair[1])), railMat)
-      rail.position.copy(pair[0].clone().add(pair[1]).multiplyScalar(0.5))
-      rail.position.y = 6.3
-      rail.lookAt(pair[1])
-      root.add(rail)
-    }
-  }
-  geometry.puenteEjercito.filter((w) => w.pts.length === 2).forEach((way) => ribbon(way.pts, 3.2, 5.4, asphalt, root))
 
   const foliage = new THREE.MeshStandardMaterial({ map: foliageTexture(), roughness: 0.86, color: 0x3f8a45 })
   const trunk = new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 0.9 })
@@ -1325,63 +783,21 @@ function buildFloodTowers(root: THREE.Group): THREE.Vector3[] {
   return positions
 }
 
-function buildOuterWalls(root: THREE.Group): void {
-  const wallMat = applyPbr(concreteMaps([20, 150, 196], true), { roughness: 0.72 })
-  for (let i = 0; i < geometry.standsOuter.length - 1; i++) {
-    const a = geometry.standsOuter[i]
-    const b = geometry.standsOuter[i + 1]
-    const dx = b[0] - a[0]
-    const dz = b[1] - a[1]
-    const len = Math.hypot(dx, dz)
-    if (len < 0.4 || len > 28) continue
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, 3.2, 0.4), wallMat)
-    mesh.position.set((a[0] + b[0]) / 2, 1.6, (a[1] + b[1]) / 2)
-    mesh.rotation.y = Math.atan2(-dz, dx)
-    mesh.castShadow = true
-    mesh.receiveShadow = true
-    root.add(mesh)
-  }
-}
-
 export function buildWorld(): WorldHandles {
   const root = new THREE.Group()
   const occluders: THREE.Object3D[] = []
+  const interiorBlockers: THREE.Object3D[] = []
 
   buildPitch(root)
-  buildStandBlock(root, occluders, {
-    u0: -52, u1: 52, vInner: -40.8, vOuter: -56.5, rows: 16, baseH: 0.7, rise: 0.42, tint: [142, 202, 224], wallTint: [20, 150, 196],
-  })
-  buildStandBlock(root, occluders, {
-    u0: -52, u1: 52, vInner: 40.6, vOuter: 56.8, rows: 12, baseH: 0.55, rise: 0.38, tint: [110, 186, 212], wallTint: [126, 200, 227],
-  })
-  buildEndStand(root, occluders, {
-    v0: -32, v1: 30, uInner: HALF_L + 4.4, uOuter: HALF_L + 17.2, rows: 13, tint: [126, 200, 227], wallTint: [126, 200, 227],
-  })
-  buildPopularCurve(root, occluders)
-  buildSurTalud(root, occluders)
-  buildSafetyNets(root)
-  buildRoof(root, occluders)
-  buildPressAndPalco(root, occluders)
-  buildOrienteDetails(root)
-  buildScoreboard(root)
   const ledBoards = buildSponsors(root)
-  buildInteriors(root)
-  buildOuterWalls(root)
-  buildFacadeAndGates(root, occluders)
+  const interiors = buildInteriors(root)
 
   const { seats, mesh, highlight } = buildSeats(root)
   const { crowd, flags } = buildCrowd(root, seats)
   const surroundings = buildSurroundings(root)
   const floodPositions = buildFloodTowers(root)
 
-  const north = new THREE.Mesh(
-    new THREE.ConeGeometry(1.1, 3.2, 8),
-    new THREE.MeshStandardMaterial({ color: 0xef4444 }),
-  )
-  north.position.set(0, 1.6, -96)
-  root.add(north)
-
-  return {
+  const handles: WorldHandles = {
     root,
     occluders,
     seats,
@@ -1393,5 +809,13 @@ export function buildWorld(): WorldHandles {
     crowd,
     flags,
     ledBoards,
+    scoreboard: null,
+    interiorBlockers,
+    interiors,
+    attachModel: (model) => {
+      root.add(model)
+    },
   }
+
+  return handles
 }

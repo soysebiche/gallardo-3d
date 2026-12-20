@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { POIS, SPONSORS, type Poi } from '../data/catalog'
 import { limaDate, sampleSun, type SunStatus } from '../lib/sun'
 import { HALF_L, HALF_W, pitchToWorld, worldToPitch, yawFromPitch } from './frame'
+import { loadStadiumModel } from './model'
 import { ledSponsorTexture } from './textures'
 import { buildWorld, type SeatRecord, type WorldHandles } from './world'
 
@@ -24,6 +25,9 @@ export interface GallardoEngineOptions {
   canvas: HTMLCanvasElement
   onHeading: (heading: number) => void
   onPins: (pins: Array<{ id: string; x: number; y: number; visible: boolean }>) => void
+  onProgress?: (ratio: number) => void
+  onReady?: () => void
+  onError?: (message: string) => void
 }
 
 interface FlyState {
@@ -81,11 +85,18 @@ export class GallardoEngine {
   private lookTarget = new THREE.Vector3()
   private ledPhase = 0
   private ledClock = 0
+  private modelReady = false
+  private onProgress?: (ratio: number) => void
+  private onReady?: () => void
+  private onError?: (message: string) => void
 
   constructor(options: GallardoEngineOptions, dateIso: string, minutes: number) {
     this.canvas = options.canvas
     this.onHeading = options.onHeading
     this.onPins = options.onPins
+    this.onProgress = options.onProgress
+    this.onReady = options.onReady
+    this.onError = options.onError
     this.dateIso = dateIso
     this.minutes = minutes
 
@@ -97,7 +108,7 @@ export class GallardoEngine {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.05
 
-    this.camera = new THREE.PerspectiveCamera(55, 1, 0.1, 1400)
+    this.camera = new THREE.PerspectiveCamera(55, 1, 0.1, 2200)
     this.ortho = new THREE.OrthographicCamera(-120, 120, 120, -120, 0.1, 800)
     this.camera.position.copy(pitchToWorld(-70, -175, 118))
     this.lookTarget.set(0, 4, 0)
@@ -117,7 +128,9 @@ export class GallardoEngine {
     this.world = buildWorld()
     this.seats = this.world.seats
     this.scene.add(this.world.root)
-    this.scene.fog = new THREE.Fog(0xd3e0e6, 190, 680)
+    this.scene.fog = new THREE.Fog(0xd3e0e6, 220, 980)
+    this.onProgress?.(0.04)
+    void this.loadModel()
 
     this.skyUniforms = {
       top: { value: new THREE.Color('#4aa3d8') },
@@ -283,6 +296,7 @@ export class GallardoEngine {
     this.yaw = Math.atan2(dir.x, dir.z)
     this.pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -0.9, 0.9))
     this.applyFirstPersonLook()
+    this.syncInteriorView()
   }
 
   teleportFirstPerson(u: number, v: number, lookU: number, lookV: number, lookY = 1.6): void {
@@ -300,6 +314,10 @@ export class GallardoEngine {
     this.controls.enabled = this.mode === '3d'
     this.controls.target.copy(this.camera.position).add(this.forward().multiplyScalar(18))
     this.controls.target.y = Math.max(1, this.controls.target.y)
+    this.world.interiors.visible = false
+    this.world.interiorBlockers.forEach((obj) => {
+      obj.visible = true
+    })
   }
 
   isFirstPerson(): boolean {
@@ -425,21 +443,21 @@ export class GallardoEngine {
       this.skyUniforms.top.value.set('#3d4f86')
       this.skyUniforms.bottom.value.set('#f0a27a')
       this.hemi.color.set('#f0b089')
-      this.scene.fog = new THREE.Fog(0xe7b193, 160, 560)
+      this.scene.fog = new THREE.Fog(0xe7b193, 180, 860)
     } else if (this.preset === 'dia') {
       this.sun.color.set('#fff6e4')
       this.sun.intensity = 2.6
       this.skyUniforms.top.value.set('#3d9ad4')
       this.skyUniforms.bottom.value.set('#d5eaf4')
       this.hemi.color.set('#c9ecff')
-      this.scene.fog = new THREE.Fog(0xd4e4ea, 210, 700)
+      this.scene.fog = new THREE.Fog(0xd4e4ea, 240, 1040)
     } else {
       this.sun.color.set('#ffe2b8')
       this.sun.intensity = 2.1
       this.skyUniforms.top.value.set('#4f93c4')
       this.skyUniforms.bottom.value.set('#e4eef2')
       this.hemi.color.set('#d7ecf8')
-      this.scene.fog = new THREE.Fog(0xd9e2e4, 190, 660)
+      this.scene.fog = new THREE.Fog(0xd9e2e4, 220, 980)
     }
     this.hemi.intensity = 0.85
     this.ambient.intensity = 0.18
@@ -453,8 +471,42 @@ export class GallardoEngine {
       this.hemi.color.set('#8fb4d4')
       this.hemi.groundColor.set('#1a2420')
       this.ambient.intensity = 0.28
-      this.scene.fog = new THREE.Fog(0x0b1a28, 120, 480)
+      this.scene.fog = new THREE.Fog(0x0b1a28, 140, 760)
     }
+    this.syncScoreboardGlow(night)
+  }
+
+  private async loadModel(): Promise<void> {
+    try {
+      const model = await loadStadiumModel((ratio) => {
+        if (!this.disposed) this.onProgress?.(0.08 + ratio * 0.9)
+      })
+      if (this.disposed) return
+      this.world.attachModel(model.root)
+      this.world.occluders.push(...model.occluders)
+      this.world.interiorBlockers.push(...model.interiorBlockers)
+      this.world.scoreboard = model.scoreboard
+      this.modelReady = true
+      this.syncScoreboardGlow(this.preset === 'noche')
+      this.onProgress?.(1)
+      this.onReady?.()
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'No se pudo cargar el modelo 3D'
+      this.onError?.(message)
+    }
+  }
+
+  private syncScoreboardGlow(night: boolean): void {
+    const board = this.world.scoreboard
+    if (!board) return
+    if (night) board.emissiveIntensity = 1.55
+    else if (this.preset === 'atardecer') board.emissiveIntensity = 1.15
+    else if (this.preset === 'tarde') board.emissiveIntensity = 0.95
+    else board.emissiveIntensity = 0.72
+  }
+
+  isModelReady(): boolean {
+    return this.modelReady
   }
 
   private bind(): void {
@@ -557,39 +609,55 @@ export class GallardoEngine {
       else if (this.canWalk(slideV)) this.camera.position.copy(slideV)
     }
     this.applyFirstPersonLook()
+    this.syncInteriorView()
+  }
+
+  private inApproxInterior(u: number, v: number): boolean {
+    const inTunnel = Math.abs(u) < 1.85 && v < -39.2 && v > -58.4
+    const inLocker = Math.abs(u) < 6.5 && v < -59.4 && v > -68.6
+    return inTunnel || inLocker
+  }
+
+  private syncInteriorView(): void {
+    const { u, v } = worldToPitch(this.camera.position.x, this.camera.position.z)
+    const inside = this.firstPerson && this.inApproxInterior(u, v)
+    this.world.interiors.visible = inside
+    this.world.interiorBlockers.forEach((obj) => {
+      obj.visible = !inside
+    })
   }
 
   private walkHeight(u: number, v: number): number {
-    if (v < -40.6 && v > -56.8 && Math.abs(u) < 52) {
-      const t = THREE.MathUtils.clamp((-40.6 - v) / 16.2, 0, 1)
-      return 1.7 + t * 6.4
+    if (this.inApproxInterior(u, v)) return 1.7
+    if (v < -40.8 && v > -54.7 && Math.abs(u) < 52) {
+      const t = THREE.MathUtils.clamp((-40.8 - v) / 13.76, 0, 1)
+      return 1.72 + t * 5.5
     }
-    if (v > 40.4 && v < 57.1 && Math.abs(u) < 52) {
-      const t = THREE.MathUtils.clamp((v - 40.4) / 16.7, 0, 1)
-      return 1.65 + t * 4.6
+    if (v > 40.6 && v < 52.0 && Math.abs(u) < 52) {
+      const t = THREE.MathUtils.clamp((v - 40.6) / 11.18, 0, 1)
+      return 1.68 + t * 4.1
     }
-    if (u > HALF_L + 4.2 && u < HALF_L + 17.4 && Math.abs(v) < 32) {
-      const t = THREE.MathUtils.clamp((u - (HALF_L + 4.2)) / 13.2, 0, 1)
-      return 1.7 + t * 4.8
+    if (u > HALF_L + 4.6 && u < HALF_L + 15.2 && Math.abs(v) < 31) {
+      const t = THREE.MathUtils.clamp((u - (HALF_L + 4.6)) / 10.4, 0, 1)
+      return 1.7 + t * 4.0
     }
     return 1.65
   }
 
   private canWalk(pos: THREE.Vector3): boolean {
     const { u, v } = worldToPitch(pos.x, pos.z)
-    if (Math.hypot(pos.x, pos.z) > 118) return false
+    if (Math.hypot(pos.x, pos.z) > 128) return false
     if (pos.y < 1.5) return false
     if (u < -(HALF_L + 2.6)) return false
-    const orienteGate = Math.abs(u) < 4.2 && v > 57.5 && v < 64
-    const norteGate = Math.abs(v) < 4.2 && u > HALF_L + 18 && u < HALF_L + 24
-    if (v > 58.4 && !orienteGate) return false
-    if (u > HALF_L + 19.2 && !norteGate) return false
+    const orienteGate = Math.abs(u) < 4.2 && v > 53.2 && v < 60
+    const norteGate = Math.abs(v) < 4.2 && u > HALF_L + 16.2 && u < HALF_L + 22
+    if (v > 53.6 && !orienteGate) return false
+    if (u > HALF_L + 16.8 && !norteGate) return false
     if (v < -108) return false
-    const inTunnel = Math.abs(u) < 1.85 && v < -41.5 && v > -62.5
-    const inLocker = Math.abs(u) < 6.5 && v < -63.2 && v > -73.1
-    const occidenteGate = v < -73.8 && v > -78.4 && (Math.abs(u + 22) < 3.5 || Math.abs(u) < 3.5 || Math.abs(u - 22) < 3.5)
-    const gateHall = Math.abs(u) < 3.4 && v < -73.2 && v > -78.4
-    if (v < -57.4 && v > -75.6 && !inTunnel && !inLocker && !occidenteGate && !gateHall) return false
+    const inTunnel = Math.abs(u) < 1.85 && v < -39.2 && v > -58.4
+    const inLocker = Math.abs(u) < 6.5 && v < -59.4 && v > -68.6
+    const occidenteGate = v < -69.2 && v > -73.4 && (Math.abs(u + 22) < 3.5 || Math.abs(u) < 3.5 || Math.abs(u - 22) < 3.5)
+    if (v < -56.2 && v > -70.8 && !inTunnel && !inLocker && !occidenteGate) return false
     if (Math.abs(v) > HALF_W + 0.4 && Math.abs(v) < HALF_W + 3.4 && Math.abs(u) < 8.4 && v < 0) return false
     return true
   }
@@ -641,8 +709,11 @@ export class GallardoEngine {
     const dt = Math.min(this.clock.getDelta(), 0.1)
     this.nightMix += (this.targetNight - this.nightMix) * Math.min(1, dt * 2.2)
     this.floods.forEach((spot) => {
-      spot.intensity = this.nightMix * 55
+      spot.intensity = this.nightMix * 78
     })
+    if (this.world.scoreboard) {
+      this.world.scoreboard.emissiveIntensity = 0.72 + this.nightMix * 0.9
+    }
     this.world.root.traverse((obj) => {
       if (obj.name === 'flood-head' && obj instanceof THREE.Mesh) {
         const mat = obj.material

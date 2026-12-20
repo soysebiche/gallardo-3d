@@ -711,7 +711,7 @@ export function scoreboardTexture(): THREE.CanvasTexture {
     ctx.textAlign = 'center'
     ctx.fillText('SPORTING CRISTAL', w / 2, 42)
     ctx.fillStyle = '#f8fafc'
-    ctx.font = 'bold 54px Arial, sans-serif'
+    ctx.font = 'bold 46px Arial, sans-serif'
     ctx.fillText('SC  ·  ALBERTO GALLARDO', w / 2, h / 2 + 8)
     ctx.fillStyle = '#38bdf8'
     ctx.font = 'bold 26px Arial, sans-serif'
