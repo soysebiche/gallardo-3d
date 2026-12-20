@@ -158,29 +158,7 @@ function strokePitchArc(
   strokePitchLine(ctx, w, h, pts)
 }
 
-export function grassMaps(): PbrMaps {
-  const w = 2048
-  const h = 1408
-  const { canvas, ctx } = makeCanvas(w, h)
-  paintNoiseRgb(ctx, w, h, (x, y) => {
-    const u = (x / w) * PITCH_L - PITCH_L / 2
-    const v = (y / h) * PITCH_W - PITCH_W / 2
-    const stripe = Math.floor(((u + PITCH_L / 2) / PITCH_L) * 14)
-    const grain = fbm(x * 0.045, y * 0.045, 3, 5)
-    const blade = hash(x, y, 9)
-    const wearBox =
-      (Math.abs(u) > PITCH_L / 2 - 6.2 && Math.abs(v) < 10.2) ||
-      (Math.abs(Math.abs(u) - (PITCH_L / 2 - 11)) < 1.4 && Math.abs(v) < 1.6)
-    const wear = wearBox ? 0.16 + grain * 0.08 : 0
-    const base = stripe % 2 === 0 ? [46, 132, 58] : [34, 112, 48]
-    const lift = (grain - 0.5) * 22 + (blade - 0.5) * 10
-    return [
-      Math.max(18, Math.min(120, base[0] + lift + wear * 70)),
-      Math.max(40, Math.min(170, base[1] + lift - wear * 28)),
-      Math.max(16, Math.min(90, base[2] + lift * 0.6 - wear * 10)),
-    ]
-  })
-
+function paintPitchMarkings(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   const halfL = PITCH_L / 2
   const halfW = PITCH_W / 2
   strokePitchLine(ctx, w, h, [
@@ -230,6 +208,44 @@ export function grassMaps(): PbrMaps {
       strokePitchArc(ctx, w, h, su * halfL, sv * halfW, 1, a0, a0 + Math.PI / 2)
     }
   }
+}
+
+export function pitchMarkingTexture(): THREE.CanvasTexture {
+  const w = 2048
+  const h = 1408
+  const { canvas, ctx } = makeCanvas(w, h)
+  ctx.clearRect(0, 0, w, h)
+  paintPitchMarkings(ctx, w, h)
+  const map = toTexture(canvas, true)
+  map.wrapS = THREE.ClampToEdgeWrapping
+  map.wrapT = THREE.ClampToEdgeWrapping
+  map.flipY = false
+  map.premultiplyAlpha = false
+  return map
+}
+
+export function grassMaps(): PbrMaps {
+  const w = 2048
+  const h = 1408
+  const { canvas, ctx } = makeCanvas(w, h)
+  paintNoiseRgb(ctx, w, h, (x, y) => {
+    const u = (x / w) * PITCH_L - PITCH_L / 2
+    const v = (y / h) * PITCH_W - PITCH_W / 2
+    const stripe = Math.floor(((u + PITCH_L / 2) / PITCH_L) * 14)
+    const grain = fbm(x * 0.045, y * 0.045, 3, 5)
+    const blade = hash(x, y, 9)
+    const wearBox =
+      (Math.abs(u) > PITCH_L / 2 - 6.2 && Math.abs(v) < 10.2) ||
+      (Math.abs(Math.abs(u) - (PITCH_L / 2 - 11)) < 1.4 && Math.abs(v) < 1.6)
+    const wear = wearBox ? 0.16 + grain * 0.08 : 0
+    const base = stripe % 2 === 0 ? [46, 132, 58] : [34, 112, 48]
+    const lift = (grain - 0.5) * 22 + (blade - 0.5) * 10
+    return [
+      Math.max(18, Math.min(120, base[0] + lift + wear * 70)),
+      Math.max(40, Math.min(170, base[1] + lift - wear * 28)),
+      Math.max(16, Math.min(90, base[2] + lift * 0.6 - wear * 10)),
+    ]
+  })
 
   const map = toTexture(canvas, true)
   map.wrapS = THREE.ClampToEdgeWrapping

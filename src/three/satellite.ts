@@ -4,7 +4,7 @@ import { dryEarthMaps, applyPbrMaps } from './pbrMaterials'
 
 const SAT_SIZE = 720
 const SAT_HALF = SAT_SIZE / 2
-const SAT_Y = -0.06
+const SAT_Y = -0.22
 const FADE_INNER = 320
 const FADE_OUTER = 360
 const CANYON_FEATHER = 22
@@ -180,6 +180,9 @@ export function buildSatelliteTerrain(): SatelliteHandles {
     alphaTest: 0.01,
     depthWrite: false,
     side: THREE.FrontSide,
+    polygonOffset: true,
+    polygonOffsetFactor: 4,
+    polygonOffsetUnits: 4,
   })
 
   const plane = new THREE.Mesh(satelliteGeometry(), material)
@@ -195,7 +198,7 @@ export function buildSatelliteTerrain(): SatelliteHandles {
     applyPbrMaps(dryEarthMaps(), { roughness: 0.98, metalness: 0, bumpScale: 0.06, color: 0x8a7a62 }),
   )
   skirt.rotation.x = -Math.PI / 2
-  skirt.position.y = -0.16
+  skirt.position.y = -0.45
   skirt.receiveShadow = true
   skirt.name = 'Lima_Earth_Skirt'
   group.add(skirt)

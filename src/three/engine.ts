@@ -90,6 +90,11 @@ export class GallardoEngine {
   private onProgress?: (ratio: number) => void
   private onReady?: () => void
   private onError?: (message: string) => void
+  private lastHeading = Number.NaN
+  private lastPinsAt = 0
+  private lastPinsCamKey = ''
+  private pinsNeedSettle = true
+  private lastViewportKey = ''
 
   constructor(options: GallardoEngineOptions, dateIso: string, minutes: number) {
     this.canvas = options.canvas
@@ -101,16 +106,21 @@ export class GallardoEngine {
     this.dateIso = dateIso
     this.minutes = minutes
 
-    this.renderer = new THREE.WebGLRenderer({ canvas: options.canvas, antialias: !this.mobile, alpha: false })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.mobile ? 1.35 : 1.75))
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: options.canvas,
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance',
+    })
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.mobile ? 1.75 : 2))
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 0.96
 
-    this.camera = new THREE.PerspectiveCamera(55, 1, 0.1, 4200)
-    this.ortho = new THREE.OrthographicCamera(-120, 120, 120, -120, 0.1, 800)
+    this.camera = new THREE.PerspectiveCamera(55, 1, 1.0, 1800)
+    this.ortho = new THREE.OrthographicCamera(-120, 120, 120, -120, 1, 600)
     this.camera.position.copy(pitchToWorld(-70, -175, 118))
     this.lookTarget.set(0, 4, 0)
 
@@ -142,8 +152,8 @@ export class GallardoEngine {
     this.sun.shadow.camera.right = 170
     this.sun.shadow.camera.top = 170
     this.sun.shadow.camera.bottom = -170
-    this.sun.shadow.bias = -0.00018
-    this.sun.shadow.normalBias = 0.035
+    this.sun.shadow.bias = this.mobile ? -0.0005 : -0.0003
+    this.sun.shadow.normalBias = this.mobile ? 0.08 : 0.04
     this.hemi.groundColor.set('#8a7358')
     this.scene.add(this.sun, this.sun.target, this.hemi, this.ambient)
 
@@ -180,6 +190,7 @@ export class GallardoEngine {
 
   setPinsVisible(visible: boolean): void {
     this.pinsVisible = visible
+    this.pinsNeedSettle = true
   }
 
   setMatchday(on: boolean): void {
@@ -269,6 +280,7 @@ export class GallardoEngine {
     const dir = target.clone().sub(start).normalize()
     this.yaw = Math.atan2(dir.x, dir.z)
     this.pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -0.9, 0.9))
+    this.syncClipPlanes()
     this.applyFirstPersonLook()
     this.syncInteriorView()
   }
@@ -292,6 +304,7 @@ export class GallardoEngine {
     this.world.interiorBlockers.forEach((obj) => {
       obj.visible = true
     })
+    this.syncClipPlanes()
   }
 
   isFirstPerson(): boolean {
@@ -502,6 +515,15 @@ export class GallardoEngine {
     this.ortho.top = span
     this.ortho.bottom = -span
     this.ortho.updateProjectionMatrix()
+    this.pinsNeedSettle = true
+  }
+
+  private syncClipPlanes(): void {
+    const near = this.firstPerson ? 0.35 : 1.0
+    if (this.camera.near === near && this.camera.far === 1800) return
+    this.camera.near = near
+    this.camera.far = 1800
+    this.camera.updateProjectionMatrix()
   }
 
   private onKeyDown = (event: KeyboardEvent): void => {
@@ -656,6 +678,62 @@ export class GallardoEngine {
     return (deg + 360) % 360
   }
 
+  private headingDelta(a: number, b: number): number {
+    const delta = Math.abs(a - b) % 360
+    return delta > 180 ? 360 - delta : delta
+  }
+
+  private cameraMotionKey(cam: THREE.Camera): string {
+    const p = cam.projectionMatrix.elements
+    const w = cam.matrixWorld.elements
+    return [
+      this.mode,
+      this.firstPerson ? 1 : 0,
+      this.pinsVisible ? 1 : 0,
+      this.canvas.clientWidth,
+      this.canvas.clientHeight,
+      p[0].toFixed(4),
+      p[5].toFixed(4),
+      p[10].toFixed(4),
+      p[14].toFixed(4),
+      w[12].toFixed(3),
+      w[13].toFixed(3),
+      w[14].toFixed(3),
+      w[0].toFixed(3),
+      w[2].toFixed(3),
+      w[8].toFixed(3),
+      w[10].toFixed(3),
+    ].join('|')
+  }
+
+  private publishHud(now: number): void {
+    const heading = this.heading()
+    if (!Number.isFinite(this.lastHeading) || this.headingDelta(heading, this.lastHeading) >= 0.25) {
+      this.lastHeading = heading
+      this.onHeading(heading)
+    }
+
+    const cam = this.mode === '2d' ? this.ortho : this.camera
+    const viewportKey = `${this.canvas.clientWidth}x${this.canvas.clientHeight}`
+    const camKey = this.cameraMotionKey(cam)
+    const projectionOrViewportChanged = viewportKey !== this.lastViewportKey || camKey !== this.lastPinsCamKey
+    if (projectionOrViewportChanged) {
+      this.lastViewportKey = viewportKey
+      this.lastPinsCamKey = camKey
+      this.pinsNeedSettle = true
+      if (now - this.lastPinsAt >= 100) {
+        this.publishPins()
+        this.lastPinsAt = now
+      }
+      return
+    }
+    if (this.pinsNeedSettle) {
+      this.publishPins()
+      this.lastPinsAt = now
+      this.pinsNeedSettle = false
+    }
+  }
+
   private publishPins(): void {
     const cam = this.mode === '2d' ? this.ortho : this.camera
     const w = this.canvas.clientWidth
@@ -720,7 +798,6 @@ export class GallardoEngine {
     if (!this.fly && !this.firstPerson && this.mode === '3d') this.controls.update()
     const cam = this.mode === '2d' ? this.ortho : this.camera
     this.renderer.render(this.scene, cam)
-    this.onHeading(this.heading())
-    this.publishPins()
+    this.publishHud(performance.now())
   }
 }
