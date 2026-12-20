@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { POIS, SPONSORS, type Poi } from '../data/catalog'
 import { limaDate, sampleSun, type SunStatus } from '../lib/sun'
+import { createAtmosphere, type AtmosphereHandles } from './environment'
 import { HALF_L, HALF_W, pitchToWorld, worldToPitch, yawFromPitch } from './frame'
 import { loadStadiumModel } from './model'
 import { ledSponsorTexture } from './textures'
@@ -58,8 +59,8 @@ export class GallardoEngine {
   private hemi = new THREE.HemisphereLight(0xbfe9ff, 0x6b7c59, 0.85)
   private ambient = new THREE.AmbientLight(0xffffff, 0.18)
   private floods: THREE.SpotLight[] = []
-  private sky: THREE.Mesh
-  private skyUniforms: { top: { value: THREE.Color }; bottom: { value: THREE.Color }; offset: { value: number } }
+  private atmosphere: AtmosphereHandles
+  private mobile = window.innerWidth < 760
   private raycaster = new THREE.Raycaster()
   private clock = new THREE.Clock()
   private raf = 0
@@ -100,15 +101,15 @@ export class GallardoEngine {
     this.dateIso = dateIso
     this.minutes = minutes
 
-    this.renderer = new THREE.WebGLRenderer({ canvas: options.canvas, antialias: true, alpha: false })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75))
+    this.renderer = new THREE.WebGLRenderer({ canvas: options.canvas, antialias: !this.mobile, alpha: false })
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.mobile ? 1.35 : 1.75))
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 1.05
+    this.renderer.toneMappingExposure = 0.96
 
-    this.camera = new THREE.PerspectiveCamera(55, 1, 0.1, 2200)
+    this.camera = new THREE.PerspectiveCamera(55, 1, 0.1, 4200)
     this.ortho = new THREE.OrthographicCamera(-120, 120, 120, -120, 0.1, 800)
     this.camera.position.copy(pitchToWorld(-70, -175, 118))
     this.lookTarget.set(0, 4, 0)
@@ -128,52 +129,21 @@ export class GallardoEngine {
     this.world = buildWorld()
     this.seats = this.world.seats
     this.scene.add(this.world.root)
-    this.scene.fog = new THREE.Fog(0xd3e0e6, 220, 980)
     this.onProgress?.(0.04)
     void this.loadModel()
 
-    this.skyUniforms = {
-      top: { value: new THREE.Color('#4aa3d8') },
-      bottom: { value: new THREE.Color('#d7eef8') },
-      offset: { value: 0.2 },
-    }
-    this.sky = new THREE.Mesh(
-      new THREE.SphereGeometry(900, 24, 16),
-      new THREE.ShaderMaterial({
-        side: THREE.BackSide,
-        depthWrite: false,
-        uniforms: this.skyUniforms,
-        vertexShader: `
-          varying vec3 vPos;
-          void main() {
-            vPos = position;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          }
-        `,
-        fragmentShader: `
-          varying vec3 vPos;
-          uniform vec3 top;
-          uniform vec3 bottom;
-          uniform float offset;
-          void main() {
-            float h = normalize(vPos).y;
-            float t = smoothstep(-0.15, 0.65, h + offset);
-            gl_FragColor = vec4(mix(bottom, top, t), 1.0);
-          }
-        `,
-      }),
-    )
-    this.scene.add(this.sky)
-
     this.sun.castShadow = true
-    this.sun.shadow.mapSize.set(2048, 2048)
-    this.sun.shadow.camera.near = 10
-    this.sun.shadow.camera.far = 420
-    this.sun.shadow.camera.left = -160
-    this.sun.shadow.camera.right = 160
-    this.sun.shadow.camera.top = 160
-    this.sun.shadow.camera.bottom = -160
-    this.sun.shadow.bias = -0.00025
+    const shadowSize = this.mobile ? 1024 : 2048
+    this.sun.shadow.mapSize.set(shadowSize, shadowSize)
+    this.sun.shadow.camera.near = 12
+    this.sun.shadow.camera.far = 460
+    this.sun.shadow.camera.left = -170
+    this.sun.shadow.camera.right = 170
+    this.sun.shadow.camera.top = 170
+    this.sun.shadow.camera.bottom = -170
+    this.sun.shadow.bias = -0.00018
+    this.sun.shadow.normalBias = 0.035
+    this.hemi.groundColor.set('#8a7358')
     this.scene.add(this.sun, this.sun.target, this.hemi, this.ambient)
 
     this.world.floodPositions.forEach((pos) => {
@@ -185,6 +155,8 @@ export class GallardoEngine {
       this.floods.push(spot)
     })
 
+    this.atmosphere = createAtmosphere(this.renderer, this.scene, this.world.floodPositions)
+
     this.bind()
     this.resize()
     this.applySun(true)
@@ -195,6 +167,7 @@ export class GallardoEngine {
     this.disposed = true
     cancelAnimationFrame(this.raf)
     this.controls.dispose()
+    this.atmosphere.dispose()
     this.renderer.dispose()
     window.removeEventListener('resize', this.resize)
     window.removeEventListener('keydown', this.onKeyDown)
@@ -439,40 +412,36 @@ export class GallardoEngine {
     const alt = THREE.MathUtils.clamp(sun.altitude, 0, 1.2)
     if (this.preset === 'atardecer' || (sun.aboveHorizon && sun.altitude < 0.18)) {
       this.sun.color.set('#ffb077')
-      this.sun.intensity = 1.7
-      this.skyUniforms.top.value.set('#3d4f86')
-      this.skyUniforms.bottom.value.set('#f0a27a')
+      this.sun.intensity = 1.85
       this.hemi.color.set('#f0b089')
-      this.scene.fog = new THREE.Fog(0xe7b193, 180, 860)
+      this.hemi.groundColor.set('#8a5a3a')
+      this.renderer.toneMappingExposure = 0.98
     } else if (this.preset === 'dia') {
       this.sun.color.set('#fff6e4')
-      this.sun.intensity = 2.6
-      this.skyUniforms.top.value.set('#3d9ad4')
-      this.skyUniforms.bottom.value.set('#d5eaf4')
+      this.sun.intensity = 2.35
       this.hemi.color.set('#c9ecff')
-      this.scene.fog = new THREE.Fog(0xd4e4ea, 240, 1040)
+      this.hemi.groundColor.set('#8a7358')
+      this.renderer.toneMappingExposure = 0.78
     } else {
       this.sun.color.set('#ffe2b8')
-      this.sun.intensity = 2.1
-      this.skyUniforms.top.value.set('#4f93c4')
-      this.skyUniforms.bottom.value.set('#e4eef2')
+      this.sun.intensity = 2.15
       this.hemi.color.set('#d7ecf8')
-      this.scene.fog = new THREE.Fog(0xd9e2e4, 220, 980)
+      this.hemi.groundColor.set('#8a7358')
+      this.renderer.toneMappingExposure = 0.94
     }
-    this.hemi.intensity = 0.85
-    this.ambient.intensity = 0.18
+    this.hemi.intensity = this.preset === 'dia' ? 0.46 : 0.56
+    this.ambient.intensity = this.preset === 'dia' ? 0.05 : 0.08
     this.sun.intensity *= 0.35 + alt
     if (night) {
-      this.sun.intensity = 0.08
+      this.sun.intensity = 0.06
       this.sun.color.set('#8ea4c8')
-      this.skyUniforms.top.value.set('#071525')
-      this.skyUniforms.bottom.value.set('#16324a')
-      this.hemi.intensity = 0.55
+      this.hemi.intensity = 0.28
       this.hemi.color.set('#8fb4d4')
       this.hemi.groundColor.set('#1a2420')
-      this.ambient.intensity = 0.28
-      this.scene.fog = new THREE.Fog(0x0b1a28, 140, 760)
+      this.ambient.intensity = 0.16
+      this.renderer.toneMappingExposure = 0.92
     }
+    this.atmosphere.update(this.preset, sun.direction, night)
     this.syncScoreboardGlow(night)
   }
 
@@ -709,11 +678,15 @@ export class GallardoEngine {
     const dt = Math.min(this.clock.getDelta(), 0.1)
     this.nightMix += (this.targetNight - this.nightMix) * Math.min(1, dt * 2.2)
     this.floods.forEach((spot) => {
-      spot.intensity = this.nightMix * 78
+      spot.intensity = this.nightMix * 92
     })
+    this.atmosphere.setNightMix(this.nightMix)
     if (this.world.scoreboard) {
-      this.world.scoreboard.emissiveIntensity = 0.72 + this.nightMix * 0.9
+      this.world.scoreboard.emissiveIntensity = 0.72 + this.nightMix * 1.35
     }
+    this.world.ledBoards.forEach((board) => {
+      board.material.emissiveIntensity = 0.28 + this.nightMix * 1.15
+    })
     this.world.root.traverse((obj) => {
       if (obj.name === 'flood-head' && obj instanceof THREE.Mesh) {
         const mat = obj.material

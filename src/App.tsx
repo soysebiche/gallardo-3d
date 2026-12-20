@@ -319,7 +319,7 @@ export default function App() {
           <Crest />
           <div>
             <strong>Estadio Alberto Gallardo · Sporting Cristal</strong>
-            <span>San Martín de Porres · Lima · v2.0</span>
+            <span>San Martín de Porres · Lima · v2.1</span>
           </div>
         </div>
         <div className="presets">
@@ -591,7 +591,7 @@ export default function App() {
         <div className="loader" role="status" aria-live="polite">
           <div className="loader-card glass">
             <Crest />
-            <strong>Cargando el Gallardo v2.0</strong>
+            <strong>Cargando el Gallardo v2.1</strong>
             <p>Descargando el modelo 3D del estadio…</p>
             <div className="loader-bar" aria-hidden="true">
               <span style={{ width: `${Math.round(loadProgress * 100)}%` }} />

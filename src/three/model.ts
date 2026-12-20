@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { upgradeStadiumMaterials } from './pbrMaterials'
 import { scoreboardTexture } from './textures'
 
 export const GALLARDO_MODEL_URL = '/models/gallardo_v2.glb'
@@ -139,6 +140,8 @@ export function prepareStadiumModel(root: THREE.Group): StadiumModel {
     const node = root.getObjectByName(name)
     if (node) node.visible = false
   }
+  const cars = root.getObjectByName('Occidente_Parking_Cars')
+  if (cars) cars.visible = false
 
   const occluders: THREE.Object3D[] = []
   const interiorBlockers: THREE.Object3D[] = []
@@ -146,14 +149,21 @@ export function prepareStadiumModel(root: THREE.Group): StadiumModel {
   const occluderSet = new Set<string>(OCCLUDER_NAMES)
   const blockerSet = new Set<string>(INTERIOR_BLOCKERS)
 
+  upgradeStadiumMaterials(root)
+
   root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return
-    materialsOf(obj).forEach(prepareMaterial)
+    materialsOf(obj).forEach((material) => {
+      prepareMaterial(material)
+    })
+    if (obj.name === 'Occidente_Parking_Cars' || obj.parent?.name === 'Occidente_Parking_Cars') {
+      obj.visible = false
+    }
     const receive = obj.name !== 'Lima_Hills_Silhouette'
     obj.castShadow = casterSet.has(obj.name) || obj.name.startsWith('Occidente_') || obj.name.startsWith('Oriente_') || obj.name.startsWith('PopularNorte_')
     obj.receiveShadow = receive
-    if (obj.name === 'Lima_Hills_Silhouette') {
-      obj.castShadow = false
+    if (obj.name === 'Lima_Hills_Silhouette' || obj.name === 'Sur_Barranco_Cliff') {
+      obj.castShadow = obj.name === 'Sur_Barranco_Cliff'
       obj.receiveShadow = false
     }
     if (occluderSet.has(obj.name)) occluders.push(obj)
