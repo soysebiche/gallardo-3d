@@ -3,10 +3,13 @@ import { POIS, SECTORS, TOUR_IDS, TRIBUNAS, WALK_SPOTS, type Poi } from './data/
 import { StadiumAmbience } from './lib/audio'
 import { composeShareUrl, readShareState, writeShareState, type LightId, type ShareState, type TribunaId } from './lib/share'
 import { ShareModal } from './components/ShareModal'
+import { GolesDock } from './components/GolesDock'
 import { SunComparePanel, type CompareRowSample } from './components/SunCompare'
+import { MATCH_GOALS } from './data/matchGoals'
 import { COMPARE_DAY_END, COMPARE_DAY_START, COMPARE_DAY_STEP, defaultMatchDate, limaDate, representativeRows, sampleSun, sunsetLabel, statusLabel, type SunStatus } from './lib/sun'
 import { Vector3 } from 'three'
 import { GallardoEngine, type LightPreset, type SeatNavHud } from './three/engine'
+import type { GoalReplayHud } from './three/goalReplay'
 import { seatBadgeLabel, walkPillLabel } from './three/seatNav'
 import type { SeatRecord } from './three/world'
 import { trackEvent } from './utils/analytics'
@@ -82,6 +85,17 @@ export default function App() {
   const [seatNav, setSeatNav] = useState<SeatNavHud | null>(null)
   const seatNavRef = useRef<SeatNavHud | null>(null)
   seatNavRef.current = seatNav
+  const [golesOpen, setGolesOpen] = useState(false)
+  const [golesHud, setGolesHud] = useState<GoalReplayHud>({
+    index: 1,
+    playing: false,
+    speed: 1,
+    progress: 0,
+    scored: false,
+    flash: false,
+    homeScore: 0,
+    awayScore: 0,
+  })
 
   const poi = POIS.find((item) => item.id === poiId) ?? POIS[0]
   const sector = SECTORS.find((item) => item.id === sectorId) ?? SECTORS[2]
@@ -125,6 +139,7 @@ export default function App() {
             }
           }
         },
+        onGoalReplay: (hud) => setGolesHud(hud),
       },
       date,
       minutes,
@@ -469,13 +484,88 @@ export default function App() {
     setAsiento(1)
   }
 
+  const selectedGoal = MATCH_GOALS.find((item) => item.index === golesHud.index) ?? MATCH_GOALS[0]
+
+  const trackGoalPlay = (index: number) => {
+    const goal = MATCH_GOALS.find((item) => item.index === index) ?? MATCH_GOALS[0]
+    trackEvent('goal_replay_play', {
+      goal_index: goal.index,
+      minute: goal.minute,
+      scorer: goal.scorer,
+      team: goal.team,
+    })
+  }
+
+  const openGoles = () => {
+    if (tourOn) {
+      setTourOn(false)
+      setTourPlaying(false)
+    }
+    setModal(null)
+    setGolesOpen(true)
+    engineRef.current?.openGoalReplay(golesHud.index || 1)
+    if (viewMode === '2d') setViewMode('3d')
+    trackEvent('goal_replay_open')
+    trackGoalPlay(golesHud.index || 1)
+  }
+
+  const closeGoles = () => {
+    engineRef.current?.closeGoalReplay()
+    setGolesOpen(false)
+  }
+
+  const selectGoles = (index: number) => {
+    engineRef.current?.selectGoalReplay(index)
+    trackGoalPlay(index)
+  }
+
+  const toggleGolesPlay = () => {
+    const next = !golesHud.playing
+    engineRef.current?.setGoalReplayPlaying(next)
+    if (next) trackGoalPlay(golesHud.index)
+  }
+
+  const replayGoles = () => {
+    engineRef.current?.replayCurrentGoal()
+    trackGoalPlay(golesHud.index)
+  }
+
+  const toggleGolesSpeed = () => {
+    engineRef.current?.toggleGoalReplaySpeed()
+  }
+
+  const viewGolesFromSeat = () => {
+    const next = seat ?? currentSeat()
+    if (!next) {
+      showToast('Elige una butaca para ver el gol desde ahí.')
+      return
+    }
+    setSeat(next)
+    engineRef.current?.highlightSeat(next)
+    if (seatNav?.mode === 'seated' || seatNav?.mode === 'standing') {
+      engineRef.current?.lookAtPitch()
+    } else {
+      engineRef.current?.flyToSeat(next)
+      setFirstPerson(false)
+    }
+    trackEvent('goal_replay_camera', { mode: 'seat' })
+  }
+
+  const viewGolesBroadcast = () => {
+    if (engineRef.current?.isSeatNavActive()) engineRef.current.exitSeatNav()
+    engineRef.current?.flyToGoalBroadcast()
+    setFirstPerson(false)
+    setSeatNav(null)
+    trackEvent('goal_replay_camera', { mode: 'broadcast' })
+  }
+
   const title = seat ? seat.sector : poi.name
   const subtitle = seat
     ? `${seat.tribuna} · Fila ${seat.fila} · Asiento ${seat.asiento}`
     : poi.blurb
 
   return (
-    <div className={`stage ${capturing ? 'capturing' : ''} ${seatNav ? `seat-nav seat-nav-${seatNav.mode}` : ''}`}>
+    <div className={`stage ${capturing ? 'capturing' : ''} ${seatNav ? `seat-nav seat-nav-${seatNav.mode}` : ''} ${golesOpen ? 'goles-open' : ''}`}>
       <canvas ref={canvasRef} />
 
       <div className="pins">
@@ -522,7 +612,7 @@ export default function App() {
         </div>
       </header>
 
-      {!firstPerson && !seatNav && (
+      {!firstPerson && !seatNav && !golesOpen && (
         <aside className={`context glass ${contextOpen ? 'open' : 'collapsed'}`}>
           <button className="context-toggle" onClick={() => setContextOpen((v) => !v)} aria-expanded={contextOpen}>
             <span className="kicker">{seat ? 'Mi butaca' : `${poi.category} · ${poi.n} / ${POIS.length}`}</span>
@@ -558,6 +648,10 @@ export default function App() {
             trackEvent('guided_tour_toggle', { action: 'start' })
           }}>Visita guiada</button>
           <button onClick={() => enterWalk('borde')}>Caminar</button>
+          <button className={golesOpen ? 'primary' : ''} onClick={() => {
+            if (golesOpen) closeGoles()
+            else openGoles()
+          }}>Goles</button>
         </div>
       )}
 
@@ -634,6 +728,9 @@ export default function App() {
           }}>
             Salir de primera persona
           </button>
+          {!golesOpen && (
+            <button className="goles-float glass" onClick={openGoles}>Goles</button>
+          )}
           <div className="walk-pills">
             {WALK_SPOTS.map((spot) => (
               <button key={spot.id} className="glass" onClick={() => enterWalk(spot.id)}>{spot.name}</button>
@@ -693,6 +790,7 @@ export default function App() {
               else standUp()
             }}>Levantarme</button>
             <button onClick={() => engineRef.current?.lookAtPitch()}>Ver campo</button>
+            {!golesOpen && <button onClick={openGoles}>Goles</button>}
             <button onClick={leaveStand}>Salir de la grada</button>
           </div>
           {seatNav.mode === 'standing' && (
@@ -728,6 +826,28 @@ export default function App() {
             </>
           )}
         </>
+      )}
+
+      {golesOpen && (
+        <GolesDock
+          goal={selectedGoal}
+          playing={golesHud.playing}
+          speed={golesHud.speed}
+          homeScore={golesHud.homeScore}
+          awayScore={golesHud.awayScore}
+          flash={golesHud.flash}
+          onSelect={selectGoles}
+          onTogglePlay={toggleGolesPlay}
+          onReplay={replayGoles}
+          onToggleSpeed={toggleGolesSpeed}
+          onSeatCamera={viewGolesFromSeat}
+          onBroadcastCamera={viewGolesBroadcast}
+          onClose={closeGoles}
+        />
+      )}
+
+      {golesOpen && golesHud.flash && (
+        <div className="goles-flash" role="status">¡GOOOOL!</div>
       )}
 
       {toast && <div className="toast glass">{toast}</div>}
