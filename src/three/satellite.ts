@@ -7,7 +7,7 @@ const SAT_HALF = SAT_SIZE / 2
 const SAT_Y = -0.06
 const FADE_INNER = 320
 const FADE_OUTER = 360
-const CANYON_FEATHER = 5.5
+const CANYON_FEATHER = 22
 
 function pointInRing(x: number, z: number, ring: number[][]): boolean {
   let inside = false
@@ -43,35 +43,46 @@ function inStadiumKeepout(x: number, z: number): boolean {
   return Math.hypot(x, z) < 78
 }
 
-function inLocalRiver(x: number, z: number): boolean {
-  if (!pointInRing(x, z, geometry.rioWater)) return false
-  return x > -190 && x < 130 && z > 18 && z < 188
+function inLocalRiverBand(x: number, z: number): boolean {
+  return x > -200 && x < 178 && z > 14 && z < 196
 }
 
 function inCliffRegion(x: number, z: number): boolean {
   if (inStadiumKeepout(x, z)) return false
-  return x > -158 && x < 34 && z > 26 && z < 170
+  return x > -157.1 && x < 30.4 && z > 24.7 && z < 166.9
+}
+
+function smoothstep(edge0: number, edge1: number, value: number): number {
+  const t = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)))
+  return t * t * (3 - 2 * t)
+}
+
+function signedRiverDistance(x: number, z: number): number {
+  const dist = distToRing(x, z, geometry.rioWater)
+  return pointInRing(x, z, geometry.rioWater) ? -dist : dist
+}
+
+function signedCliffDistance(x: number, z: number): number {
+  if (inStadiumKeepout(x, z)) return CANYON_FEATHER + 1
+  const dx = x < -157.1 ? -157.1 - x : x > 30.4 ? x - 30.4 : 0
+  const dz = z < 24.7 ? 24.7 - z : z > 166.9 ? z - 166.9 : 0
+  if (dx === 0 && dz === 0) {
+    const inside = Math.min(x + 157.1, 30.4 - x, z - 24.7, 166.9 - z)
+    return -inside
+  }
+  return Math.hypot(dx, dz)
 }
 
 /** Río Rímac canyon + sculpted barranco, south of Cabecera Sur. */
 export function inCanyonCutout(x: number, z: number): boolean {
-  return inLocalRiver(x, z) || inCliffRegion(x, z)
+  return (inLocalRiverBand(x, z) && pointInRing(x, z, geometry.rioWater)) || inCliffRegion(x, z)
 }
 
 function canyonCoverage(x: number, z: number): number {
-  if (inCanyonCutout(x, z)) return 1
-  const riverDist = inLocalRiver(x, z) ? 0 : distToRing(x, z, geometry.rioWater)
-  const localRiver = x > -198 && x < 138 && z > 12 && z < 196 ? riverDist : Infinity
-  let cliffDist = Infinity
-  if (!inStadiumKeepout(x, z)) {
-    const dx = x < -158 ? -158 - x : x > 34 ? x - 34 : 0
-    const dz = z < 26 ? 26 - z : z > 170 ? z - 170 : 0
-    cliffDist = Math.hypot(dx, dz)
-    if (inCliffRegion(x, z)) cliffDist = 0
-  }
-  const d = Math.min(localRiver, cliffDist)
-  if (d >= CANYON_FEATHER) return 0
-  return 1 - d / CANYON_FEATHER
+  const river = inLocalRiverBand(x, z) ? signedRiverDistance(x, z) : CANYON_FEATHER + 1
+  const cliff = signedCliffDistance(x, z)
+  const signed = Math.min(river, cliff)
+  return 1 - smoothstep(-4, CANYON_FEATHER, signed)
 }
 
 function radialFade(x: number, z: number): number {
@@ -83,13 +94,13 @@ function radialFade(x: number, z: number): number {
 }
 
 function satelliteAlphaMap(): THREE.CanvasTexture {
-  const size = 1024
-  const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('Canvas no disponible')
-  const img = ctx.createImageData(size, size)
+  const size = 2048
+  const raw = document.createElement('canvas')
+  raw.width = size
+  raw.height = size
+  const rawCtx = raw.getContext('2d')
+  if (!rawCtx) throw new Error('Canvas no disponible')
+  const img = rawCtx.createImageData(size, size)
   for (let py = 0; py < size; py++) {
     for (let px = 0; px < size; px++) {
       const x = -SAT_HALF + ((px + 0.5) / size) * SAT_SIZE
@@ -103,27 +114,40 @@ function satelliteAlphaMap(): THREE.CanvasTexture {
       img.data[i + 3] = 255
     }
   }
-  ctx.putImageData(img, 0, 0)
+  rawCtx.putImageData(img, 0, 0)
+
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Canvas no disponible')
+  ctx.filter = 'blur(10px)'
+  ctx.drawImage(raw, 0, 0)
+  ctx.filter = 'none'
+
   const tex = new THREE.CanvasTexture(canvas)
   tex.colorSpace = THREE.NoColorSpace
   tex.wrapS = THREE.ClampToEdgeWrapping
   tex.wrapT = THREE.ClampToEdgeWrapping
   tex.flipY = true
+  tex.minFilter = THREE.LinearFilter
+  tex.magFilter = THREE.LinearFilter
   tex.needsUpdate = true
   return tex
 }
 
 function satelliteGeometry(): THREE.BufferGeometry {
-  const segs = 180
-  const geo = new THREE.PlaneGeometry(SAT_SIZE, SAT_SIZE, segs, segs)
+  const geo = new THREE.PlaneGeometry(SAT_SIZE, SAT_SIZE, 1, 1)
   geo.rotateX(-Math.PI / 2)
   const pos = geo.getAttribute('position')
   const uv = geo.getAttribute('uv')
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i)
     const z = pos.getZ(i)
+    pos.setY(i, 0)
     uv.setXY(i, (x + SAT_HALF) / SAT_SIZE, 1 - (z + SAT_HALF) / SAT_SIZE)
   }
+  pos.needsUpdate = true
   uv.needsUpdate = true
   geo.computeVertexNormals()
   return geo
@@ -153,8 +177,8 @@ export function buildSatelliteTerrain(): SatelliteHandles {
     roughness: 0.94,
     metalness: 0,
     transparent: true,
-    alphaTest: 0.04,
-    depthWrite: true,
+    alphaTest: 0.01,
+    depthWrite: false,
     side: THREE.FrontSide,
   })
 
@@ -163,6 +187,7 @@ export function buildSatelliteTerrain(): SatelliteHandles {
   plane.position.set(0, SAT_Y, 0)
   plane.receiveShadow = true
   plane.castShadow = false
+  plane.renderOrder = 1
   group.add(plane)
 
   const skirt = new THREE.Mesh(

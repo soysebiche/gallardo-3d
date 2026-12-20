@@ -41,12 +41,14 @@ button { cursor: pointer; }
   border-radius: 18px;
 }
 
-.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 220px; }
+.brand > div { min-width: 0; overflow: hidden; }
 .brand svg { width: 38px; height: 38px; flex: none; }
 .brand strong { display: block; font-size: 14px; letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.brand span { display: block; color: var(--muted); font-size: 12px; }
+.brand span { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.presets { display: flex; gap: 6px; margin: 0 auto; }
+.presets { display: flex; gap: 6px; margin: 0; flex: none; }
+.top-actions { display: flex; gap: 6px; flex: none; margin-left: auto; }
 .presets button, .top-actions button, .hud button, .bottom-actions button, .chip, .modal button {
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.08);
@@ -59,7 +61,6 @@ button { cursor: pointer; }
   color: #04202c;
   font-weight: 700;
 }
-.top-actions { display: flex; gap: 6px; }
 .top-actions button.on {
   border-color: var(--celeste-2);
   color: #04202c;
@@ -365,26 +366,34 @@ button { cursor: pointer; }
   background: rgba(255, 255, 255, 0.08);
 }
 
+@media (max-width: 1100px) {
+  .topbar {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .brand { flex: 1 1 240px; }
+  .presets { order: 3; width: 100%; justify-content: center; }
+  .top-actions { margin-left: auto; }
+}
+
 @media (max-width: 860px) {
   .topbar {
     top: 8px;
     left: 8px;
     right: 8px;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overflow-y: hidden;
+    flex-wrap: wrap;
+    overflow: visible;
     gap: 8px;
     padding: 6px 8px;
     border-radius: 14px;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
   }
-  .topbar::-webkit-scrollbar { display: none; }
-  .brand { flex: none; }
+  .brand { flex: 1 1 160px; }
   .brand svg { width: 30px; height: 30px; }
-  .brand strong { font-size: 12px; max-width: 148px; }
+  .brand strong { font-size: 12px; }
   .brand span { display: none; }
   .presets, .top-actions { flex: none; margin: 0; }
+  .presets { order: 3; width: 100%; justify-content: flex-start; }
   .presets button, .top-actions button { padding: 6px 9px; font-size: 12px; white-space: nowrap; }
   .explore, .seat-layout, .sun-fields { grid-template-columns: 1fr; }
   .poi-grid { grid-template-columns: 1fr; }

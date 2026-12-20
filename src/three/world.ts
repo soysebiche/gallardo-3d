@@ -625,9 +625,9 @@ function buildSurroundings(root: THREE.Group): {
         float n = texture2D(uBump, vUv * 6.0 + vec2(uTime * 0.025, uTime * 0.018)).r;
         float n2 = texture2D(uBump, vUv * 11.0 - vec2(uTime * 0.03, uTime * 0.012)).g;
         float wave = sin(vWorld.x * 0.18 + uTime * 1.5) * 0.5 + 0.5;
-        vec3 deep = vec3(0.045, 0.078, 0.068);
-        vec3 shallow = vec3(0.09, 0.13, 0.11);
-        vec3 silt = vec3(0.10, 0.09, 0.07);
+        vec3 deep = vec3(0.10, 0.20, 0.19);
+        vec3 shallow = vec3(0.16, 0.28, 0.26);
+        vec3 silt = vec3(0.12, 0.14, 0.12);
         vec3 col = mix(deep, shallow, wave * 0.22 + n * 0.18);
         col = mix(col, silt, n2 * 0.16);
         vec3 viewDir = normalize(cameraPosition - vWorld);
@@ -648,16 +648,16 @@ function buildSurroundings(root: THREE.Group): {
   root.add(water)
 
   const canyonFill = new THREE.Mesh(
-    new THREE.PlaneGeometry(480, 260),
+    new THREE.PlaneGeometry(520, 280),
     new THREE.MeshStandardMaterial({
-      color: 0x24362e,
-      roughness: 0.22,
+      color: 0x2a4540,
+      roughness: 0.24,
       metalness: 0.08,
-      envMapIntensity: 0.9,
+      envMapIntensity: 0.7,
     }),
   )
   canyonFill.rotation.x = -Math.PI / 2
-  canyonFill.position.set(-30, -18.38, 118)
+  canyonFill.position.set(-20, -18.74, 120)
   canyonFill.name = 'Canyon_River_Fill'
   canyonFill.receiveShadow = true
   root.add(canyonFill)
