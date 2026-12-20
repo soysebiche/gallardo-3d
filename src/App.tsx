@@ -1,0 +1,561 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { POIS, SECTORS, TOUR_IDS, TRIBUNAS, type Poi } from './data/catalog'
+import { StadiumAmbience } from './lib/audio'
+import { readShareState, writeShareState } from './lib/share'
+import { defaultMatchDate, limaDate, sampleSun, sunsetLabel, statusLabel, type SunStatus } from './lib/sun'
+import { Vector3 } from 'three'
+import { GallardoEngine, type LightPreset } from './three/engine'
+import type { SeatRecord } from './three/world'
+
+const PRESETS: Array<{ id: LightPreset; label: string }> = [
+  { id: 'dia', label: 'Día' },
+  { id: 'tarde', label: 'Tarde' },
+  { id: 'atardecer', label: 'Atardecer' },
+  { id: 'noche', label: 'Noche' },
+]
+
+function Crest() {
+  return (
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <path d="M32 4 L58 14 V34 C58 48 46 58 32 62 C18 58 6 48 6 34 V14 Z" fill="#00A8E8" />
+      <path d="M32 9 L53 17 V34 C53 45 44 53 32 57 C20 53 11 45 11 34 V17 Z" fill="#F7FCFF" />
+      <text x="32" y="40" textAnchor="middle" fontFamily="Arial, sans-serif" fontSize="18" fontWeight="700" fill="#0077A8">SC</text>
+    </svg>
+  )
+}
+
+function minutesLabel(minutes: number): string {
+  const hh = String(Math.floor(minutes / 60)).padStart(2, '0')
+  const mm = String(minutes % 60).padStart(2, '0')
+  return `${hh}:${mm}`
+}
+
+export default function App() {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const engineRef = useRef<GallardoEngine | null>(null)
+  const ambienceRef = useRef(new StadiumAmbience())
+  const needleRef = useRef<HTMLDivElement>(null)
+  const pinRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const shared = useMemo(() => readShareState(), [])
+
+  const [ready, setReady] = useState(false)
+  const [preset, setPreset] = useState<LightPreset>((shared.preset as LightPreset) || 'tarde')
+  const [date, setDate] = useState(shared.date || defaultMatchDate())
+  const [minutes, setMinutes] = useState(shared.minutes ?? 16 * 60)
+  const [ambience, setAmbience] = useState(false)
+  const [toast, setToast] = useState('')
+  const [modal, setModal] = useState<'explora' | 'butaca' | 'sol' | null>(null)
+  const [tab, setTab] = useState<'Todo' | Poi['category']>('Todo')
+  const [poiId, setPoiId] = useState(shared.poi || 'aerea')
+  const [pinsOn, setPinsOn] = useState(true)
+  const [tribuna, setTribuna] = useState<(typeof TRIBUNAS)[number]>('Occidente')
+  const [sectorId, setSectorId] = useState(shared.sector || 'occidente-b')
+  const [fila, setFila] = useState(shared.fila || 4)
+  const [asiento, setAsiento] = useState(shared.asiento || 8)
+  const [seat, setSeat] = useState<SeatRecord | null>(null)
+  const [sunStatus, setSunStatus] = useState<SunStatus>('directo')
+  const [timeline, setTimeline] = useState<Array<{ minutes: number; status: SunStatus }>>([])
+  const [firstPerson, setFirstPerson] = useState(false)
+  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d')
+  const [tourOn, setTourOn] = useState(false)
+  const [tourPlaying, setTourPlaying] = useState(false)
+  const [tourIndex, setTourIndex] = useState(0)
+  const [joy, setJoy] = useState({ x: 0, y: 0 })
+
+  const poi = POIS.find((item) => item.id === poiId) ?? POIS[0]
+  const sector = SECTORS.find((item) => item.id === sectorId) ?? SECTORS[2]
+  const sectorsForTribuna = SECTORS.filter((item) => item.tribuna === tribuna)
+  const filteredPois = POIS.filter((item) => tab === 'Todo' || item.category === tab)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const engine = new GallardoEngine(
+      {
+        canvas,
+        onHeading: (heading) => {
+          if (needleRef.current) needleRef.current.style.transform = `rotate(${heading}deg)`
+        },
+        onPins: (pins) => {
+          pins.forEach((pin) => {
+            const el = pinRefs.current[pin.id]
+            if (!el) return
+            el.style.display = pin.visible ? 'grid' : 'none'
+            el.style.left = `${pin.x}px`
+            el.style.top = `${pin.y}px`
+          })
+        },
+      },
+      date,
+      minutes,
+    )
+    engineRef.current = engine
+    engine.setPreset(preset)
+    if (shared.cam) engine.restoreCamera(shared.cam)
+    if (shared.poi) {
+      const found = POIS.find((item) => item.id === shared.poi)
+      if (found) engine.flyToPoi(found)
+    }
+    setReady(true)
+    window.setTimeout(() => refreshSun(null), 50)
+    return () => {
+      engine.dispose()
+      engineRef.current = null
+      ambienceRef.current.stop()
+    }
+    // Arranque único; el estado inicial ya leyó el enlace compartido.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    engineRef.current?.setPinsVisible(pinsOn)
+  }, [pinsOn])
+
+  useEffect(() => {
+    if (!tourOn || !tourPlaying) return
+    const id = window.setInterval(() => {
+      setTourIndex((index) => (index + 1) % TOUR_IDS.length)
+    }, 6500)
+    return () => window.clearInterval(id)
+  }, [tourOn, tourPlaying])
+
+  useEffect(() => {
+    if (!tourOn) return
+    const next = POIS.find((item) => item.id === TOUR_IDS[tourIndex])
+    if (!next) return
+    setPoiId(next.id)
+    engineRef.current?.flyToPoi(next)
+  }, [tourOn, tourIndex])
+
+  const refreshSun = (targetSeat: SeatRecord | null, iso = date, mins = minutes) => {
+    const engine = engineRef.current
+    if (!engine) return
+    const point = targetSeat?.eye ?? new Vector3(0, 1.6, 0)
+    const status = engine.sunStatusAt(point, iso, mins)
+    setSunStatus(status)
+    setTimeline(engine.hourlyStatuses(point, iso))
+  }
+
+  const fallbackPoint = () => {
+    const found = engineRef.current?.findSeat(sectorId, fila, asiento) ?? engineRef.current?.findSeat('occidente-b', 4, 8)
+    return found?.eye ?? new Vector3(0, 8, 0)
+  }
+
+  const showToast = (text: string) => {
+    setToast(text)
+    window.setTimeout(() => setToast(''), 2200)
+  }
+
+  const applyPreset = (next: LightPreset) => {
+    setPreset(next)
+    engineRef.current?.setPreset(next)
+    const current = engineRef.current?.getDateTime()
+    if (current) setMinutes(current.minutes)
+    refreshSun(seat, date, current?.minutes ?? minutes)
+  }
+
+  const goPoi = (next: Poi) => {
+    setPoiId(next.id)
+    setSeat(null)
+    engineRef.current?.highlightSeat(null)
+    engineRef.current?.flyToPoi(next)
+    setModal(null)
+    setFirstPerson(false)
+  }
+
+  const currentSeat = () => engineRef.current?.findSeat(sectorId, fila, asiento) ?? null
+
+  const viewSeat = (walk: boolean) => {
+    const next = currentSeat()
+    if (!next) return
+    setSeat(next)
+    setPoiId('')
+    engineRef.current?.highlightSeat(next)
+    refreshSun(next)
+    if (walk) {
+      engineRef.current?.enterFirstPerson(next.eye, undefined)
+      setFirstPerson(true)
+    } else {
+      engineRef.current?.flyToSeat(next)
+      setFirstPerson(false)
+    }
+    setModal(null)
+  }
+
+  const share = async () => {
+    const engine = engineRef.current
+    const url = writeShareState({
+      preset,
+      date,
+      minutes,
+      poi: poiId || undefined,
+      sector: seat?.sectorId,
+      fila: seat?.fila,
+      asiento: seat?.asiento,
+      cam: engine?.getCameraToken(),
+      mode: firstPerson ? 'caminar' : viewMode,
+    })
+    try {
+      await navigator.clipboard.writeText(url)
+      showToast('Enlace copiado')
+    } catch {
+      showToast('No se pudo copiar el enlace')
+    }
+  }
+
+  const toggleAmbience = async () => {
+    const on = await ambienceRef.current.toggle()
+    setAmbience(on)
+  }
+
+  const openSun = () => {
+    refreshSun(seat ?? currentSeat())
+    if (!seat) setSeat(currentSeat())
+    setModal('sol')
+  }
+
+  const onSectorPick = (id: string) => {
+    const next = SECTORS.find((item) => item.id === id)
+    if (!next || next.closed) return
+    setSectorId(id)
+    setTribuna(next.tribuna)
+    setFila(1)
+    setAsiento(1)
+  }
+
+  const title = seat ? seat.sector : poi.name
+  const subtitle = seat
+    ? `${seat.tribuna} · Fila ${seat.fila} · Asiento ${seat.asiento}`
+    : poi.blurb
+
+  return (
+    <div className="stage">
+      <canvas ref={canvasRef} />
+
+      <div className="pins">
+        {POIS.map((item) => (
+          <button
+            key={item.id}
+            ref={(el) => { pinRefs.current[item.id] = el }}
+            className="pin"
+            style={{ display: 'none' }}
+            onClick={() => goPoi(item)}
+            aria-label={item.name}
+          >
+            {item.n}
+          </button>
+        ))}
+      </div>
+
+      <header className="topbar glass">
+        <div className="brand">
+          <Crest />
+          <div>
+            <strong>Estadio Alberto Gallardo · Sporting Cristal</strong>
+            <span>San Martín de Porres · Lima</span>
+          </div>
+        </div>
+        <div className="presets">
+          {PRESETS.map((item) => (
+            <button key={item.id} className={preset === item.id ? 'active' : ''} onClick={() => applyPreset(item.id)}>
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <div className="top-actions">
+          <button className={ambience ? 'on' : ''} onClick={() => void toggleAmbience()}>Ambiente</button>
+          <button onClick={() => void share()}>Compartir</button>
+          <button onClick={() => setPinsOn((v) => !v)}>{pinsOn ? 'Pines' : 'Sin pines'}</button>
+        </div>
+      </header>
+
+      {!firstPerson && (
+        <aside className="context glass">
+          <div className="kicker">{seat ? 'Mi butaca' : `${poi.category} · ${poi.n} / ${POIS.length}`}</div>
+          <h2>{title}</h2>
+          <p>{subtitle}</p>
+          <div className="context-row">
+            <span className={`badge ${sunStatus}`}>{statusLabel(sunStatus)}</span>
+            <button className="chip" onClick={openSun}>¿Me da el sol?</button>
+          </div>
+        </aside>
+      )}
+
+      {!firstPerson && !tourOn && (
+        <div className="bottom-actions">
+          <button className="primary" onClick={() => setModal('explora')}>Explora el Gallardo</button>
+          <button onClick={() => setModal('butaca')}>Mi butaca</button>
+          <button onClick={() => { setTourOn(true); setTourPlaying(true); setTourIndex(0) }}>Visita guiada</button>
+        </div>
+      )}
+
+      {tourOn && (
+        <div className="tourbar glass">
+          <button onClick={() => setTourIndex((i) => (i - 1 + TOUR_IDS.length) % TOUR_IDS.length)}>Anterior</button>
+          <button onClick={() => setTourPlaying((v) => !v)}>{tourPlaying ? 'Pausa' : 'Seguir'}</button>
+          <button onClick={() => setTourIndex((i) => (i + 1) % TOUR_IDS.length)}>Siguiente</button>
+          <p>{POIS.find((item) => item.id === TOUR_IDS[tourIndex])?.name}</p>
+          <button onClick={() => { setTourOn(false); setTourPlaying(false) }}>Salir</button>
+        </div>
+      )}
+
+      <div className="hud">
+        <div className="compass glass" title="Norte verdadero">
+          <small>N</small>
+          <div className="needle" ref={needleRef} />
+        </div>
+        <div className="hud-col">
+          <button onClick={() => engineRef.current?.zoomBy(1.2)} aria-label="Acercar">+</button>
+          <button onClick={() => engineRef.current?.zoomBy(0.8)} aria-label="Alejar">−</button>
+          <button onClick={() => {
+            const next = viewMode === '3d' ? '2d' : '3d'
+            engineRef.current?.setViewMode(next)
+            setViewMode(next)
+          }}>{viewMode === '3d' ? '2D' : '3D'}</button>
+          <button onClick={() => {
+            if (!document.fullscreenElement) void document.documentElement.requestFullscreen()
+            else void document.exitFullscreen()
+          }} aria-label="Pantalla completa">⛶</button>
+        </div>
+        <div className="orbit">
+          <span />
+          <button onClick={() => engineRef.current?.orbitBy(0, -0.12)}>↑</button>
+          <span />
+          <button onClick={() => engineRef.current?.orbitBy(0.16, 0)}>←</button>
+          <button onClick={() => engineRef.current?.orbitBy(0, 0.12)}>↓</button>
+          <button onClick={() => engineRef.current?.orbitBy(-0.16, 0)}>→</button>
+        </div>
+      </div>
+
+      {firstPerson && (
+        <>
+          <button className="walk-exit glass" onClick={() => { engineRef.current?.exitFirstPerson(); setFirstPerson(false) }}>
+            Salir de primera persona
+          </button>
+          <div
+            className="joystick glass"
+            onPointerDown={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect()
+              const move = (ev: PointerEvent) => {
+                const x = ((ev.clientX - rect.left) / rect.width) * 2 - 1
+                const y = -(((ev.clientY - rect.top) / rect.height) * 2 - 1)
+                const next = { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) }
+                setJoy(next)
+                engineRef.current?.setJoystick(next.x, next.y)
+              }
+              const up = () => {
+                setJoy({ x: 0, y: 0 })
+                engineRef.current?.setJoystick(0, 0)
+                window.removeEventListener('pointermove', move)
+                window.removeEventListener('pointerup', up)
+              }
+              move(event.nativeEvent)
+              window.addEventListener('pointermove', move)
+              window.addEventListener('pointerup', up)
+            }}
+          >
+            <span style={{ transform: `translate(${joy.x * 28}px, ${-joy.y * 28}px)` }} />
+          </div>
+        </>
+      )}
+
+      {toast && <div className="toast glass">{toast}</div>}
+
+      {modal && (
+        <div className="modal-backdrop" onClick={() => setModal(null)}>
+          <div className="modal glass" onClick={(event) => event.stopPropagation()}>
+            {modal === 'explora' && (
+              <>
+                <header>
+                  <div>
+                    <h2>Explora el Gallardo</h2>
+                    <p className="note">Elige un punto y la cámara vuela hasta ahí.</p>
+                  </div>
+                  <button className="close" onClick={() => setModal(null)}>×</button>
+                </header>
+                <div className="tabs">
+                  {(['Todo', 'Exterior', 'Dentro', 'Césped', 'Gradas'] as const).map((item) => (
+                    <button key={item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)}>{item}</button>
+                  ))}
+                </div>
+                <div className="explore">
+                  <div className="preview">
+                    <div className="kicker">{poi.category}</div>
+                    <h3>{poi.n}. {poi.name}</h3>
+                    <p>{poi.blurb}</p>
+                    <button className="primary" onClick={() => goPoi(poi)}>Elegir la zona</button>
+                    <button onClick={() => { setModal(null); setTourOn(true); setTourPlaying(true) }}>Visita guiada</button>
+                  </div>
+                  <div className="poi-grid">
+                    {filteredPois.map((item) => (
+                      <button key={item.id} onClick={() => goPoi(item)}>
+                        <b>{item.n}</b>
+                        <span>{item.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {modal === 'butaca' && (
+              <>
+                <header>
+                  <div>
+                    <h2>Elige tu butaca</h2>
+                    <p className="note">Numeración orientativa. Sectores según Joinnus; filas y asientos son una maqueta.</p>
+                  </div>
+                  <button className="close" onClick={() => setModal(null)}>×</button>
+                </header>
+                <div className="seat-layout">
+                  <SeatMap sectorId={sectorId} onPick={onSectorPick} />
+                  <div className="fields">
+                    <div className="tabs">
+                      {TRIBUNAS.map((item) => (
+                        <button key={item} className={tribuna === item ? 'active' : ''} onClick={() => {
+                          setTribuna(item)
+                          const first = SECTORS.find((s) => s.tribuna === item && !s.closed)
+                          if (first) onSectorPick(first.id)
+                        }}>{item}</button>
+                      ))}
+                    </div>
+                    <label>Sector
+                      <select value={sectorId} onChange={(e) => onSectorPick(e.target.value)}>
+                        {sectorsForTribuna.map((item) => (
+                          <option key={item.id} value={item.id} disabled={item.closed}>{item.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>Fila
+                      <select value={fila} onChange={(e) => setFila(Number(e.target.value))}>
+                        {Array.from({ length: sector.rows }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+                      </select>
+                    </label>
+                    <label>Asiento
+                      <select value={asiento} onChange={(e) => setAsiento(Number(e.target.value))}>
+                        {Array.from({ length: sector.seats }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+                      </select>
+                    </label>
+                    <p className="note">{sector.note}</p>
+                    <p className="note">Estado de sol ahora: {statusLabel(engineRef.current?.sunStatusAt(currentSeat()?.eye ?? fallbackPoint(), date, minutes) ?? 'directo')}</p>
+                    <button className="primary" onClick={() => viewSeat(false)}>Ver desde aquí</button>
+                    <button onClick={() => viewSeat(true)}>Caminar desde aquí</button>
+                    <button onClick={openSun}>¿Me da el sol?</button>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {modal === 'sol' && (
+              <>
+                <header>
+                  <div>
+                    <h2>¿Me da el sol?</h2>
+                    <p className="note">Cálculo astronómico para Lima, con la sombra real del techo de Occidente.</p>
+                  </div>
+                  <button className="close" onClick={() => setModal(null)}>×</button>
+                </header>
+                <div className="sun-fields">
+                  <label>Fecha
+                    <input type="date" value={date} onChange={(e) => {
+                      setDate(e.target.value)
+                      refreshSun(seat ?? currentSeat(), e.target.value, minutes)
+                    }} />
+                  </label>
+                  <label>Hora local · {minutesLabel(minutes)}
+                    <input type="range" min={6 * 60} max={21 * 60} step={5} value={Math.min(21 * 60, Math.max(6 * 60, minutes))} onChange={(e) => {
+                      const next = Number(e.target.value)
+                      setMinutes(next)
+                      refreshSun(seat ?? currentSeat(), date, next)
+                    }} />
+                  </label>
+                </div>
+                <div className="result-card">
+                  <div className="kicker">{seat ? `${seat.sector} · Fila ${seat.fila}` : `${sector.name} · Fila ${fila}`}</div>
+                  <h3>{statusLabel(sunStatus)}</h3>
+                  <p className="note">
+                    Sol a {Math.round(sampleSun(limaDate(date, minutes)).azimuthCompass)}° · Atardecer en Lima a las {sunsetLabel(date)}.
+                  </p>
+                  <div className="timeline">
+                    {timeline.map((slot) => <i key={slot.minutes} className={slot.status} title={`${minutesLabel(slot.minutes)} · ${statusLabel(slot.status)}`} />)}
+                  </div>
+                  <div className="timeline-labels"><span>10:00</span><span>14:30</span><span>19:00</span></div>
+                </div>
+                <button className="primary" onClick={() => {
+                  engineRef.current?.setDateTime(date, minutes)
+                  const current = engineRef.current?.getDateTime()
+                  if (current) setPreset(current.preset)
+                  setModal(null)
+                }}>Ver con esta luz</button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {!ready && <div className="toast glass">Cargando el Gallardo…</div>}
+    </div>
+  )
+}
+
+const MAP_AZ = (30.02 * Math.PI) / 180
+const MAP_LONG = { x: Math.sin(MAP_AZ), z: -Math.cos(MAP_AZ) }
+const MAP_ESE = { x: Math.cos(MAP_AZ), z: Math.sin(MAP_AZ) }
+
+function mapPoint(u: number, v: number): [number, number] {
+  const x = u * MAP_LONG.x + v * MAP_ESE.x
+  const z = u * MAP_LONG.z + v * MAP_ESE.z
+  return [150 + x * 1.35, 148 + z * 1.35]
+}
+
+function mapRect(u0: number, v0: number, u1: number, v1: number): string {
+  const corners = [mapPoint(u0, v0), mapPoint(u1, v0), mapPoint(u1, v1), mapPoint(u0, v1)]
+  return corners.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ') + ' Z'
+}
+
+function SeatMap({ sectorId, onPick }: { sectorId: string; onPick: (id: string) => void }) {
+  const sectors: Array<{ id: string; d: string; fill: string; label: string; lu: number; lv: number }> = [
+    { id: 'palco-platino', d: mapRect(-28, -58, 28, -53), fill: '#f8fafc', label: 'Palco', lu: 0, lv: -55.5 },
+    { id: 'occidente-vip', d: mapRect(-24, -53, 24, -48), fill: '#e0f2fe', label: 'VIP', lu: 0, lv: -50.5 },
+    { id: 'occidente-a', d: mapRect(17, -48, 34, -40), fill: '#38bdf8', label: 'A', lu: 25, lv: -44 },
+    { id: 'occidente-b', d: mapRect(0, -48, 17, -40), fill: '#00a8e8', label: 'B', lu: 8, lv: -44 },
+    { id: 'occidente-c', d: mapRect(-17, -48, 0, -40), fill: '#0284c7', label: 'C', lu: -8, lv: -44 },
+    { id: 'occidente-d', d: mapRect(-34, -48, -17, -40), fill: '#0369a1', label: 'D', lu: -25, lv: -44 },
+    { id: 'occidente-lateral', d: mapRect(-52, -48, -34, -40) + ' ' + mapRect(34, -48, 52, -40), fill: '#7dd3fc', label: 'Lat', lu: 43, lv: -44 },
+    { id: 'occidente-conadis', d: mapRect(-8, -40, 8, -37), fill: '#fde68a', label: '', lu: 0, lv: -38 },
+    { id: 'oriente-1955', d: mapRect(-30, 40, 30, 50), fill: '#38bdf8', label: '1955', lu: 0, lv: 45 },
+    { id: 'oriente-lateral', d: mapRect(-52, 40, -30, 50) + ' ' + mapRect(30, 40, 52, 50), fill: '#7dd3fc', label: 'Lat', lu: 41, lv: 45 },
+    { id: 'popular-norte', d: mapRect(56, -32, 70, 32), fill: '#67e8f9', label: 'Norte', lu: 63, lv: 0 },
+    { id: 'popular-sur', d: mapRect(-66, -28, -56, 28), fill: '#64748b', label: 'Sur', lu: -61, lv: 0 },
+  ]
+  const pitch = [mapPoint(-53.8, -36.4), mapPoint(53.8, -36.4), mapPoint(53.8, 36.4), mapPoint(-53.8, 36.4)]
+  const pitchPath = pitch.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ') + ' Z'
+  return (
+    <svg className="seat-map" viewBox="0 0 300 300" role="img" aria-label="Mapa de tribunas">
+      <rect x="0" y="0" width="300" height="300" fill="#08202c" />
+      <path d="M18,232 C80,286 210,292 286,214" fill="none" stroke="#1d6f86" strokeWidth="18" />
+      <path d={pitchPath} fill="#2f8a3a" stroke="#e5e7eb" />
+      <circle cx={mapPoint(0, 0)[0]} cy={mapPoint(0, 0)[1]} r="12" fill="none" stroke="#e5e7eb" />
+      {sectors.map((item) => {
+        const [lx, ly] = mapPoint(item.lu, item.lv)
+        return (
+          <g key={item.id}>
+            <path
+              d={item.d}
+              fill={item.fill}
+              className={`sector ${sectorId === item.id ? 'active' : ''}`}
+              onClick={() => onPick(item.id)}
+            />
+            {item.label && (
+              <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" fill="#04202c" fontSize="8" pointerEvents="none">
+                {item.label}
+              </text>
+            )}
+          </g>
+        )
+      })}
+      <text x="150" y="18" textAnchor="middle" fill="#fecaca" fontSize="12">N</text>
+      <text x="16" y="288" fill="#cbd5e1" fontSize="10">Pulsa una grada para elegir sector</text>
+    </svg>
+  )
+}
