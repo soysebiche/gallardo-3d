@@ -102,3 +102,41 @@ export function statusLabel(status: SunStatus): string {
   if (status === 'directo') return 'Sol directo'
   return 'De noche'
 }
+
+export const COMPARE_DAY_START = 7 * 60
+export const COMPARE_DAY_END = 18 * 60 + 30
+export const COMPARE_DAY_STEP = 15
+
+export function compareStatusLabel(status: SunStatus): string {
+  if (status === 'sombra') return 'A la sombra'
+  if (status === 'parcial') return 'Sol parcial'
+  if (status === 'directo') return 'Sol directo'
+  return 'Noche'
+}
+
+export function compareMarkerRatio(minutes: number): number {
+  const clamped = Math.min(COMPARE_DAY_END, Math.max(COMPARE_DAY_START, minutes))
+  return (clamped - COMPARE_DAY_START) / (COMPARE_DAY_END - COMPARE_DAY_START)
+}
+
+/** Hasta 5 filas de frente a fondo, incluyendo siempre la fila elegida. */
+export function representativeRows(rowCount: number, selected: number): number[] {
+  const total = Math.max(1, Math.floor(rowCount))
+  const current = Math.min(total, Math.max(1, Math.floor(selected)))
+  if (total <= 5) return Array.from({ length: total }, (_, index) => index + 1)
+
+  const keep = new Set<number>([1, total, current])
+  const targets = [0.25, 0.5, 0.75].map((part) => 1 + (total - 1) * part)
+  const ranked = Array.from({ length: total }, (_, index) => index + 1)
+    .filter((row) => !keep.has(row))
+    .sort((a, b) => {
+      const da = Math.min(...targets.map((target) => Math.abs(a - target)))
+      const db = Math.min(...targets.map((target) => Math.abs(b - target)))
+      return da - db || a - b
+    })
+  for (const row of ranked) {
+    if (keep.size >= 5) break
+    keep.add(row)
+  }
+  return [...keep].sort((a, b) => a - b)
+}

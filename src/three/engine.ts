@@ -399,6 +399,21 @@ export class GallardoEngine {
     return rows
   }
 
+  dayStatuses(
+    point: THREE.Vector3,
+    dateIso: string,
+    startMinutes: number,
+    endMinutes: number,
+    stepMinutes: number,
+  ): Array<{ minutes: number; status: SunStatus }> {
+    const rows: Array<{ minutes: number; status: SunStatus }> = []
+    const step = Math.max(1, stepMinutes)
+    for (let minutes = startMinutes; minutes <= endMinutes; minutes += step) {
+      rows.push({ minutes, status: this.sunStatusAt(point, dateIso, minutes) })
+    }
+    return rows
+  }
+
   findSeat(sectorId: string, fila: number, asiento: number): SeatRecord | undefined {
     return this.seats.find((s) => s.sectorId === sectorId && s.fila === fila && s.asiento === asiento)
   }

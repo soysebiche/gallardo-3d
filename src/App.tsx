@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { POIS, SECTORS, TOUR_IDS, TRIBUNAS, WALK_SPOTS, type Poi } from './data/catalog'
 import { StadiumAmbience } from './lib/audio'
 import { copyShareUrl, readShareState, writeShareState, type LightId, type TribunaId } from './lib/share'
-import { defaultMatchDate, limaDate, sampleSun, sunsetLabel, statusLabel, type SunStatus } from './lib/sun'
+import { SunComparePanel, type CompareRowSample } from './components/SunCompare'
+import { COMPARE_DAY_END, COMPARE_DAY_START, COMPARE_DAY_STEP, defaultMatchDate, limaDate, representativeRows, sampleSun, sunsetLabel, statusLabel, type SunStatus } from './lib/sun'
 import { Vector3 } from 'three'
 import { GallardoEngine, type LightPreset } from './three/engine'
 import type { SeatRecord } from './three/world'
@@ -67,6 +68,8 @@ export default function App() {
   const [seat, setSeat] = useState<SeatRecord | null>(null)
   const [sunStatus, setSunStatus] = useState<SunStatus>('directo')
   const [timeline, setTimeline] = useState<Array<{ minutes: number; status: SunStatus }>>([])
+  const [compareRows, setCompareRows] = useState(false)
+  const [compareSamples, setCompareSamples] = useState<CompareRowSample[]>([])
   const [firstPerson, setFirstPerson] = useState(false)
   const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d')
   const [tourOn, setTourOn] = useState(false)
@@ -292,10 +295,69 @@ export default function App() {
     setModal(null)
   }
 
+  const seatForRow = (row: number) => {
+    const safeAsiento = Math.min(Math.max(1, asiento), sector.seats)
+    return engineRef.current?.findSeat(sectorId, row, safeAsiento)
+      ?? engineRef.current?.findSeat(sectorId, row, 1)
+      ?? null
+  }
+
+  const refreshCompare = (iso = date, mins = minutes, rebuildTimelines = true, selectedFila = fila) => {
+    const engine = engineRef.current
+    if (!engine) return
+    const rows = representativeRows(sector.rows, selectedFila)
+    setCompareSamples((prev) => rows.map((row) => {
+      const point = seatForRow(row)?.eye ?? fallbackPoint()
+      const previous = prev.find((item) => item.fila === row)
+      return {
+        fila: row,
+        status: engine.sunStatusAt(point, iso, mins),
+        timeline: rebuildTimelines || !previous
+          ? engine.dayStatuses(point, iso, COMPARE_DAY_START, COMPARE_DAY_END, COMPARE_DAY_STEP)
+          : previous.timeline,
+      }
+    }))
+  }
+
+  const applyLiveClock = (iso: string, mins: number) => {
+    engineRef.current?.setDateTime(iso, mins)
+    const current = engineRef.current?.getDateTime()
+    if (current) setPreset(current.preset)
+  }
+
   const openSun = () => {
-    refreshSun(seat ?? currentSeat())
-    if (!seat) setSeat(currentSeat())
+    const next = currentSeat()
+    if (next) setSeat(next)
+    refreshSun(next ?? seat)
+    if (compareRows) refreshCompare()
     setModal('sol')
+  }
+
+  const toggleCompareRows = () => {
+    const next = !compareRows
+    setCompareRows(next)
+    trackEvent('sun_compare_rows_toggle', { enabled: next, tribuna, sector: sector.name })
+    if (next) refreshCompare()
+  }
+
+  const selectCompareRow = (nextFila: number) => {
+    setFila(nextFila)
+    const next = seatForRow(nextFila)
+    if (next) {
+      setSeat(next)
+      engineRef.current?.highlightSeat(next)
+      engineRef.current?.flyToSeat(next)
+      refreshSun(next)
+    }
+    trackEvent('sun_compare_row_select', { tribuna, sector: sector.name, fila: nextFila })
+    refreshCompare(date, minutes, true, nextFila)
+  }
+
+  const onCompareClock = (next: number) => {
+    setMinutes(next)
+    applyLiveClock(date, next)
+    refreshSun(seat ?? currentSeat(), date, next)
+    refreshCompare(date, next, false)
   }
 
   const onSectorPick = (id: string) => {
@@ -516,8 +578,8 @@ export default function App() {
       <p className="attrib">Satélite: Esri World Imagery · Edificios: © OpenStreetMap contributors</p>
 
       {modal && (
-        <div className="modal-backdrop" onClick={() => setModal(null)}>
-          <div className="modal glass" onClick={(event) => event.stopPropagation()}>
+        <div className={`modal-backdrop ${modal === 'sol' && compareRows ? 'compare-live' : ''}`} onClick={() => setModal(null)}>
+          <div className={`modal glass ${modal === 'sol' ? 'sun-modal' : ''}`} onClick={(event) => event.stopPropagation()}>
             {modal === 'explora' && (
               <>
                 <header>
@@ -621,15 +683,20 @@ export default function App() {
                 <div className="sun-fields">
                   <label>Fecha
                     <input type="date" value={date} onChange={(e) => {
-                      setDate(e.target.value)
-                      refreshSun(seat ?? currentSeat(), e.target.value, minutes)
+                      const nextDate = e.target.value
+                      setDate(nextDate)
+                      if (compareRows) applyLiveClock(nextDate, minutes)
+                      refreshSun(seat ?? currentSeat(), nextDate, minutes)
+                      if (compareRows) refreshCompare(nextDate, minutes, true)
                     }} />
                   </label>
                   <label>Hora local · {minutesLabel(minutes)}
                     <input type="range" min={6 * 60} max={21 * 60} step={5} value={Math.min(21 * 60, Math.max(6 * 60, minutes))} onChange={(e) => {
                       const next = Number(e.target.value)
                       setMinutes(next)
+                      if (compareRows) applyLiveClock(date, next)
                       refreshSun(seat ?? currentSeat(), date, next)
+                      if (compareRows) refreshCompare(date, next, false)
                     }} />
                   </label>
                 </div>
@@ -644,6 +711,16 @@ export default function App() {
                   </div>
                   <div className="timeline-labels"><span>10:00</span><span>14:30</span><span>19:00</span></div>
                 </div>
+                <SunComparePanel
+                  enabled={compareRows}
+                  rows={compareSamples}
+                  selectedFila={fila}
+                  minutes={minutes}
+                  minutesLabel={minutesLabel}
+                  onToggle={toggleCompareRows}
+                  onSelectRow={selectCompareRow}
+                  onClock={onCompareClock}
+                />
                 <button className="primary" onClick={() => {
                   trackEvent('sun_simulator_apply', { date, time: minutesLabel(minutes), sun_state: sunStatus })
                   engineRef.current?.setDateTime(date, minutes)
