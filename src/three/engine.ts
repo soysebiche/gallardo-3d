@@ -6,6 +6,17 @@ import { createAtmosphere, type AtmosphereHandles } from './environment'
 import { HALF_L, HALF_W, pitchToWorld, worldToPitch, yawFromPitch } from './frame'
 import { loadStadiumModel } from './model'
 import { ledSponsorTexture } from './textures'
+import {
+  PITCH_LOOK,
+  STAND_EYE_LIFT,
+  buildWalkPath,
+  pathLength,
+  samplePath,
+  sampleStandPose,
+  wingHintFor,
+  type SeatNavMode,
+  type WalkWaypoint,
+} from './seatNav'
 import { buildWorld, type SeatRecord, type WorldHandles } from './world'
 
 export type LightPreset = 'dia' | 'tarde' | 'atardecer' | 'noche'
@@ -38,10 +49,19 @@ export interface EngineHud {
   firstPerson: boolean
 }
 
+export interface SeatNavHud {
+  mode: SeatNavMode
+  paused: boolean
+  lookingBack: boolean
+  seat: SeatRecord
+  nearest: SeatRecord
+}
+
 export interface GallardoEngineOptions {
   canvas: HTMLCanvasElement
   onHeading: (heading: number) => void
   onPins: (pins: Array<{ id: string; x: number; y: number; visible: boolean }>) => void
+  onSeatNav?: (hud: SeatNavHud | null) => void
   onProgress?: (ratio: number) => void
   onReady?: () => void
   onError?: (message: string) => void
@@ -113,6 +133,22 @@ export class GallardoEngine {
   private lastViewportKey = ''
   private cinematic = false
   private afterRender: (() => void) | null = null
+  private onSeatNav?: GallardoEngineOptions['onSeatNav']
+  private seatNavMode: SeatNavMode | null = null
+  private seatNavSeat: SeatRecord | null = null
+  private seatNavNearest: SeatRecord | null = null
+  private walkPath: WalkWaypoint[] = []
+  private walkDistance = 0
+  private walkLength = 0
+  private walkPaused = false
+  private walkLookBack = false
+  private walkBob = 0
+  private pendingSit: SeatRecord | null = null
+  private standFila = 1
+  private standAsiento = 1
+  private standWing = 0
+  private lookBlend: { yaw: number; pitch: number } | null = null
+  private lastSeatNavKey = ''
 
   constructor(options: GallardoEngineOptions, dateIso: string, minutes: number) {
     this.canvas = options.canvas
@@ -121,6 +157,7 @@ export class GallardoEngine {
     this.onProgress = options.onProgress
     this.onReady = options.onReady
     this.onError = options.onError
+    this.onSeatNav = options.onSeatNav
     this.dateIso = dateIso
     this.minutes = minutes
 
@@ -368,19 +405,129 @@ export class GallardoEngine {
     this.flyToPose(pitchToWorld(poi.u, poi.v, poi.y), pitchToWorld(poi.lookU, poi.lookV, poi.lookY))
   }
 
-  flyToSeat(seat: SeatRecord): void {
+  flyToSeat(seat: SeatRecord, thenSit = false): void {
     const target = new THREE.Vector3(0, 1.2, 0)
+    this.clearSeatNav(false)
     this.flyToPose(seat.eye.clone(), target, 1.5)
+    this.pendingSit = thenSit ? seat : null
   }
 
-  enterFirstPerson(from?: THREE.Vector3, lookAt?: THREE.Vector3): void {
+  startWalkToSeat(seat: SeatRecord): void {
+    this.pendingSit = null
+    this.fly = null
+    this.walkPath = buildWalkPath(this.seats, seat)
+    this.walkLength = Math.max(0.001, pathLength(this.walkPath))
+    this.walkDistance = 0
+    this.walkPaused = false
+    this.walkLookBack = false
+    this.walkBob = 0
+    this.seatNavSeat = seat
+    this.seatNavNearest = seat
+    this.seatNavMode = 'walking'
+    this.standWing = wingHintFor(seat)
+    this.standFila = seat.fila
+    this.standAsiento = seat.asiento
+    const start = this.walkPath[0]
+    this.enterFirstPerson(start.position, start.lookAt, true)
+    this.publishSeatNav(true)
+  }
+
+  pauseWalkToSeat(): void {
+    if (this.seatNavMode !== 'walking') return
+    this.walkPaused = true
+    this.publishSeatNav(true)
+  }
+
+  resumeWalkToSeat(): void {
+    if (this.seatNavMode !== 'walking') return
+    this.walkPaused = false
+    this.publishSeatNav(true)
+  }
+
+  toggleWalkPause(): void {
+    if (this.walkPaused) this.resumeWalkToSeat()
+    else this.pauseWalkToSeat()
+  }
+
+  turnAroundWalk(): void {
+    if (this.seatNavMode !== 'walking') return
+    this.walkLookBack = !this.walkLookBack
+    this.yaw += Math.PI
+    this.applyFirstPersonLook()
+    this.publishSeatNav(true)
+  }
+
+  skipWalkToSeat(): void {
+    if (this.seatNavMode !== 'walking' || !this.seatNavSeat) return
+    this.enterSeated(this.seatNavSeat)
+  }
+
+  enterSeated(seat: SeatRecord): void {
+    this.pendingSit = null
+    this.fly = null
+    this.walkPath = []
+    this.walkPaused = false
+    this.walkLookBack = false
+    this.seatNavSeat = seat
+    this.seatNavNearest = seat
+    this.seatNavMode = 'seated'
+    this.standWing = wingHintFor(seat)
+    this.standFila = seat.fila
+    this.standAsiento = seat.asiento
+    this.enterFirstPerson(seat.eye, PITCH_LOOK, true)
+    this.publishSeatNav(true)
+  }
+
+  standUp(): void {
+    if (!this.seatNavSeat || this.seatNavMode !== 'seated') return
+    const stand = this.seatNavSeat.eye.clone().add(new THREE.Vector3(0, STAND_EYE_LIFT, 0))
+    this.seatNavMode = 'standing'
+    this.seatNavNearest = this.seatNavSeat
+    this.standFila = this.seatNavSeat.fila
+    this.standAsiento = this.seatNavSeat.asiento
+    this.camera.position.copy(stand)
+    this.applyFirstPersonLook()
+    this.publishSeatNav(true)
+  }
+
+  sitHere(seat?: SeatRecord): SeatRecord | null {
+    const next = seat ?? this.seatNavNearest ?? this.seatNavSeat
+    if (!next) return null
+    this.enterSeated(next)
+    return next
+  }
+
+  lookAtPitch(): void {
+    if (!this.firstPerson) return
+    const dir = PITCH_LOOK.clone().sub(this.camera.position).normalize()
+    this.lookBlend = {
+      yaw: Math.atan2(dir.x, dir.z),
+      pitch: Math.asin(THREE.MathUtils.clamp(dir.y, -0.9, 0.9)),
+    }
+  }
+
+  exitSeatNav(): void {
+    this.clearSeatNav(true)
+    this.exitFirstPerson()
+  }
+
+  getSeatNavMode(): SeatNavMode | null {
+    return this.seatNavMode
+  }
+
+  isSeatNavActive(): boolean {
+    return this.seatNavMode != null
+  }
+
+  enterFirstPerson(from?: THREE.Vector3, lookAt?: THREE.Vector3, keepHeight = false): void {
     if (this.mode === '2d') this.setViewMode('3d')
     this.fly = null
+    if (!keepHeight) this.clearSeatNav(true)
     this.firstPerson = true
     this.controls.enabled = false
     const start = from?.clone() ?? pitchToWorld(0, -94, 1.7)
     const local = worldToPitch(start.x, start.z)
-    start.y = Math.max(start.y, this.walkHeight(local.u, local.v))
+    if (!keepHeight) start.y = Math.max(start.y, this.walkHeight(local.u, local.v))
     this.camera.position.copy(start)
     const target = lookAt ?? new THREE.Vector3(0, 1.6, 0)
     const dir = target.clone().sub(start).normalize()
@@ -401,6 +548,7 @@ export class GallardoEngine {
   }
 
   exitFirstPerson(): void {
+    this.clearSeatNav(true)
     if (!this.firstPerson) return
     this.firstPerson = false
     this.controls.enabled = this.mode === '3d'
@@ -698,8 +846,118 @@ export class GallardoEngine {
     this.camera.lookAt(this.camera.position.clone().add(dir))
   }
 
+  private lookToward(target: THREE.Vector3, lookBack: boolean): void {
+    const dir = target.clone().sub(this.camera.position)
+    if (lookBack) dir.multiplyScalar(-1)
+    if (dir.lengthSq() < 0.0001) return
+    dir.normalize()
+    this.yaw = Math.atan2(dir.x, dir.z)
+    this.pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -0.9, 0.9))
+  }
+
+  private sectorSeats(sectorId: string): SeatRecord[] {
+    return this.seats.filter((seat) => seat.sectorId === sectorId)
+  }
+
+  private clearSeatNav(notify: boolean): void {
+    const had = this.seatNavMode != null
+    this.seatNavMode = null
+    this.seatNavSeat = null
+    this.seatNavNearest = null
+    this.walkPath = []
+    this.walkPaused = false
+    this.walkLookBack = false
+    this.pendingSit = null
+    this.lookBlend = null
+    this.lastSeatNavKey = ''
+    if (notify && had) this.onSeatNav?.(null)
+  }
+
+  private publishSeatNav(force = false): void {
+    if (!this.seatNavMode || !this.seatNavSeat) {
+      if (force) this.onSeatNav?.(null)
+      return
+    }
+    const nearest = this.seatNavNearest ?? this.seatNavSeat
+    const key = `${this.seatNavMode}|${this.walkPaused ? 1 : 0}|${this.walkLookBack ? 1 : 0}|${nearest.id}`
+    if (!force && key === this.lastSeatNavKey) return
+    this.lastSeatNavKey = key
+    this.onSeatNav?.({
+      mode: this.seatNavMode,
+      paused: this.walkPaused,
+      lookingBack: this.walkLookBack,
+      seat: this.seatNavSeat,
+      nearest,
+    })
+  }
+
+  private updateSeatNav(dt: number): void {
+    if (!this.seatNavMode || this.cinematic) return
+    if (this.lookBlend) {
+      const yawDelta = Math.atan2(Math.sin(this.lookBlend.yaw - this.yaw), Math.cos(this.lookBlend.yaw - this.yaw))
+      this.yaw += yawDelta * Math.min(1, dt * 6)
+      this.pitch += (this.lookBlend.pitch - this.pitch) * Math.min(1, dt * 6)
+      if (Math.abs(yawDelta) < 0.01 && Math.abs(this.lookBlend.pitch - this.pitch) < 0.01) this.lookBlend = null
+    }
+
+    if (this.seatNavMode === 'walking') {
+      if (!this.walkPaused) {
+        const speed = 2.15
+        this.walkDistance = Math.min(this.walkLength, this.walkDistance + speed * dt)
+        this.walkBob += dt * 8.4
+      }
+      const sample = samplePath(this.walkPath, this.walkDistance)
+      const bob = this.walkPaused || sample.sit > 0.85 ? 0 : Math.sin(this.walkBob) * 0.028
+      this.camera.position.copy(sample.position)
+      this.camera.position.y += bob
+      if (!this.dragging && !this.lookBlend) this.lookToward(sample.lookAt, this.walkLookBack)
+      this.applyFirstPersonLook()
+      if (this.walkDistance >= this.walkLength - 0.001 && this.seatNavSeat) {
+        this.enterSeated(this.seatNavSeat)
+      }
+      return
+    }
+
+    if (this.seatNavMode === 'standing' && this.seatNavSeat) {
+      let along = this.joystick.x
+      let climb = this.joystick.y
+      if (this.keys.has('d') || this.keys.has('arrowright')) along += 1
+      if (this.keys.has('a') || this.keys.has('arrowleft')) along -= 1
+      if (this.keys.has('w') || this.keys.has('arrowup')) climb += 1
+      if (this.keys.has('s') || this.keys.has('arrowdown')) climb -= 1
+      along = THREE.MathUtils.clamp(along, -1, 1)
+      climb = THREE.MathUtils.clamp(climb, -1, 1)
+      if (along !== 0 || climb !== 0) {
+        this.standAsiento += along * 3.4 * dt
+        this.standFila += climb * 2.1 * dt
+      }
+      const pose = sampleStandPose(
+        this.sectorSeats(this.seatNavSeat.sectorId),
+        this.seatNavSeat.sectorId,
+        this.standFila,
+        this.standAsiento,
+        this.standWing,
+      )
+      if (pose) {
+        this.standFila = pose.fila
+        this.standAsiento = pose.asiento
+        this.camera.position.copy(pose.position)
+        this.seatNavNearest = pose.nearest
+        this.standWing = wingHintFor(pose.nearest)
+      }
+      this.applyFirstPersonLook()
+      this.publishSeatNav()
+      return
+    }
+
+    if (this.seatNavMode === 'seated' && this.seatNavSeat) {
+      this.camera.position.copy(this.seatNavSeat.eye)
+      this.applyFirstPersonLook()
+    }
+  }
+
   private walk(dt: number): void {
-    if (!this.firstPerson) return
+    if (!this.firstPerson || this.seatNavMode) return
     const speed = 7.5
     let ix = this.joystick.x
     let iy = this.joystick.y
@@ -795,6 +1053,12 @@ export class GallardoEngine {
     this.camera.lookAt(this.controls.target)
     if (t >= 1) {
       this.fly = null
+      const sit = this.pendingSit
+      this.pendingSit = null
+      if (sit) {
+        this.enterSeated(sit)
+        return
+      }
       this.controls.enabled = this.mode === '3d' && !this.firstPerson
       this.controls.update()
     }
@@ -925,6 +1189,7 @@ export class GallardoEngine {
       })
     }
     this.updateFly(dt)
+    this.updateSeatNav(dt)
     if (!this.cinematic) this.walk(dt)
     if (!this.fly && !this.firstPerson && !this.cinematic && this.mode === '3d') this.controls.update()
     const cam = this.mode === '2d' ? this.ortho : this.camera

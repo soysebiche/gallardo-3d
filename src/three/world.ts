@@ -311,21 +311,21 @@ function buildSponsors(root: THREE.Group): Array<{ material: THREE.MeshStandardM
   return ledBoards
 }
 
-const OCC_IN = -40.8
-const OCC_TREAD = 0.86
-const OCC_RISE = 0.41
-const OCC_BASE = 0.62
-const OCC_STAIRS = [-46, -36, -26, -15, -5, 5, 15, 26, 36, 46]
-const ORI_IN = 40.6
-const ORI_TREAD = 0.86
-const ORI_RISE = 0.39
-const ORI_BASE = 0.55
-const ORI_STAIRS = [-44, -33, -22, -11, 0, 11, 22, 33, 44]
-const PN_IN = HALF_L + 4.6
-const PN_TREAD = 0.8
-const PN_RISE = 0.38
-const PN_BASE = 0.6
-const PN_STAIRS = [-25, -15, -5, 5, 15, 25]
+export const OCC_IN = -40.8
+export const OCC_TREAD = 0.86
+export const OCC_RISE = 0.41
+export const OCC_BASE = 0.62
+export const OCC_STAIRS = [-46, -36, -26, -15, -5, 5, 15, 26, 36, 46]
+export const ORI_IN = 40.6
+export const ORI_TREAD = 0.86
+export const ORI_RISE = 0.39
+export const ORI_BASE = 0.55
+export const ORI_STAIRS = [-44, -33, -22, -11, 0, 11, 22, 33, 44]
+export const PN_IN = HALF_L + 4.6
+export const PN_TREAD = 0.8
+export const PN_RISE = 0.38
+export const PN_BASE = 0.6
+export const PN_STAIRS = [-25, -15, -5, 5, 15, 25]
 
 function avoidAisles(u: number, aisles: number[], gap = 0.85): number {
   for (const aisle of aisles) {
