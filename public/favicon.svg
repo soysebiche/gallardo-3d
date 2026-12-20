@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <path d="M32 4 L58 14 V34 C58 48 46 58 32 62 C18 58 6 48 6 34 V14 Z" fill="#00A8E8"/>
+  <path d="M32 9 L53 17 V34 C53 45 44 53 32 57 C20 53 11 45 11 34 V17 Z" fill="#F7FCFF"/>
+  <text x="32" y="40" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#0077A8">SC</text>
+</svg>
