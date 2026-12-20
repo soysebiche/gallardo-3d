@@ -19,6 +19,7 @@ import {
   tunnelStripeTexture,
   waterBump,
 } from './textures'
+import { buildMemorial, type MemorialHandles } from './memorial'
 import { buildUrbanContext } from './urban'
 
 export interface SeatRecord {
@@ -49,6 +50,7 @@ export interface WorldHandles {
   scoreboard: THREE.MeshStandardMaterial | null
   interiorBlockers: THREE.Object3D[]
   interiors: THREE.Group
+  memorial: MemorialHandles
   attachModel: (model: THREE.Object3D) => void
 }
 
@@ -729,6 +731,8 @@ export function buildWorld(): WorldHandles {
   const { seats, mesh, highlight } = buildSeats(root)
   const { crowd, flags } = buildCrowd(root, seats)
   const surroundings = buildSurroundings(root)
+  const memorial = buildMemorial()
+  root.add(memorial.root)
   const floodPositions = floodlightHeads()
 
   const handles: WorldHandles = {
@@ -748,6 +752,7 @@ export function buildWorld(): WorldHandles {
     scoreboard: null,
     interiorBlockers,
     interiors,
+    memorial,
     attachModel: (model) => {
       root.add(model)
       model.traverse((obj) => {

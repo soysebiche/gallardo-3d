@@ -5,6 +5,7 @@ import { limaDate, sampleSun, type SunStatus } from '../lib/sun'
 import { createAtmosphere, type AtmosphereHandles } from './environment'
 import { HALF_L, HALF_W, pitchToWorld, worldToPitch, yawFromPitch } from './frame'
 import { GoalReplay, type GoalReplayHud } from './goalReplay'
+import { MEMORIAL_U, MEMORIAL_V, MEMORIAL_WALK_RADIUS } from './memorial'
 import { loadStadiumModel } from './model'
 import { ledSponsorTexture } from './textures'
 import {
@@ -64,6 +65,7 @@ export interface GallardoEngineOptions {
   onPins: (pins: Array<{ id: string; x: number; y: number; visible: boolean }>) => void
   onSeatNav?: (hud: SeatNavHud | null) => void
   onGoalReplay?: (hud: GoalReplayHud) => void
+  onMemorialClick?: () => void
   onProgress?: (ratio: number) => void
   onReady?: () => void
   onError?: (message: string) => void
@@ -138,6 +140,11 @@ export class GallardoEngine {
   private goalReplay: GoalReplay
   private onSeatNav?: GallardoEngineOptions['onSeatNav']
   private onGoalReplay?: GallardoEngineOptions['onGoalReplay']
+  private onMemorialClick?: GallardoEngineOptions['onMemorialClick']
+  private memorialHover = false
+  private orbitPick = { x: 0, y: 0, active: false }
+  private tributeOpen = false
+  private tributeSnapshot: ViewSnapshot | null = null
   private seatNavMode: SeatNavMode | null = null
   private seatNavSeat: SeatRecord | null = null
   private seatNavNearest: SeatRecord | null = null
@@ -163,6 +170,7 @@ export class GallardoEngine {
     this.onError = options.onError
     this.onSeatNav = options.onSeatNav
     this.onGoalReplay = options.onGoalReplay
+    this.onMemorialClick = options.onMemorialClick
     this.dateIso = dateIso
     this.minutes = minutes
 
@@ -242,6 +250,7 @@ export class GallardoEngine {
     this.controls.dispose()
     this.atmosphere.dispose()
     this.goalReplay.dispose()
+    this.world.memorial.dispose()
     this.renderer.dispose()
     window.removeEventListener('resize', this.resize)
     window.removeEventListener('keydown', this.onKeyDown)
@@ -249,6 +258,7 @@ export class GallardoEngine {
     this.canvas.removeEventListener('pointerdown', this.onPointerDown)
     window.removeEventListener('pointermove', this.onPointerMove)
     window.removeEventListener('pointerup', this.onPointerUp)
+    this.canvas.removeEventListener('pointerleave', this.onPointerLeave)
   }
 
   setPinsVisible(visible: boolean): void {
@@ -287,6 +297,38 @@ export class GallardoEngine {
 
   toggleGoalReplaySpeed(): 0.5 | 1 {
     return this.goalReplay.toggleSpeed()
+  }
+
+  openTributeView(): void {
+    if (!this.tributeOpen) this.tributeSnapshot = this.snapshotView()
+    if (this.seatNavMode) this.exitSeatNav()
+    this.exitFirstPerson()
+    if (this.mode === '2d') this.setViewMode('3d')
+    this.tributeOpen = true
+    const pose = this.world.memorial.heroPose(this.canvas.clientWidth < 760)
+    this.flyToPose(pose.position, pose.target, 1.45)
+  }
+
+  closeTributeView(): void {
+    this.tributeOpen = false
+    this.world.memorial.setTributeLights(false)
+    const snapshot = this.tributeSnapshot
+    this.tributeSnapshot = null
+    if (snapshot) this.restoreView(snapshot)
+  }
+
+  dismissTribute(): void {
+    this.tributeOpen = false
+    this.tributeSnapshot = null
+    this.world.memorial.setTributeLights(false)
+  }
+
+  setTributeLights(active: boolean): void {
+    this.world.memorial.setTributeLights(active)
+  }
+
+  isTributeOpen(): boolean {
+    return this.tributeOpen
   }
 
   flyToGoalBroadcast(): void {
@@ -821,6 +863,7 @@ export class GallardoEngine {
     this.canvas.addEventListener('pointerdown', this.onPointerDown)
     window.addEventListener('pointermove', this.onPointerMove)
     window.addEventListener('pointerup', this.onPointerUp)
+    this.canvas.addEventListener('pointerleave', this.onPointerLeave)
   }
 
   private resize = (): void => {
@@ -856,23 +899,64 @@ export class GallardoEngine {
   }
 
   private onPointerDown = (event: PointerEvent): void => {
-    if (this.cinematic || !this.firstPerson) return
-    this.dragging = true
-    this.lastPointer = { x: event.clientX, y: event.clientY }
-    this.canvas.setPointerCapture?.(event.pointerId)
+    if (this.cinematic) return
+    if (this.firstPerson) {
+      this.dragging = true
+      this.lastPointer = { x: event.clientX, y: event.clientY }
+      this.canvas.setPointerCapture?.(event.pointerId)
+      return
+    }
+    this.orbitPick = { x: event.clientX, y: event.clientY, active: true }
   }
 
   private onPointerMove = (event: PointerEvent): void => {
-    if (!this.firstPerson || !this.dragging) return
-    const dx = event.clientX - this.lastPointer.x
-    const dy = event.clientY - this.lastPointer.y
-    this.lastPointer = { x: event.clientX, y: event.clientY }
-    this.yaw -= dx * 0.005
-    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.004, -1.2, 1.2)
+    if (this.firstPerson && this.dragging) {
+      const dx = event.clientX - this.lastPointer.x
+      const dy = event.clientY - this.lastPointer.y
+      this.lastPointer = { x: event.clientX, y: event.clientY }
+      this.yaw -= dx * 0.005
+      this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.004, -1.2, 1.2)
+      return
+    }
+    if (this.firstPerson || this.mode !== '3d' || this.cinematic) {
+      this.setMemorialHover(false)
+      return
+    }
+    this.setMemorialHover(this.hitMemorial(event.clientX, event.clientY))
   }
 
-  private onPointerUp = (): void => {
+  private onPointerUp = (event: PointerEvent): void => {
     this.dragging = false
+    if (!this.orbitPick.active) return
+    const dx = event.clientX - this.orbitPick.x
+    const dy = event.clientY - this.orbitPick.y
+    this.orbitPick.active = false
+    if (this.firstPerson || this.mode !== '3d' || this.cinematic) return
+    if (Math.hypot(dx, dy) > 7) return
+    if (this.hitMemorial(event.clientX, event.clientY)) this.onMemorialClick?.()
+  }
+
+  private onPointerLeave = (): void => {
+    this.setMemorialHover(false)
+  }
+
+  private hitMemorial(clientX: number, clientY: number): boolean {
+    const rect = this.canvas.getBoundingClientRect()
+    if (rect.width < 1 || rect.height < 1) return false
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    )
+    this.raycaster.setFromCamera(ndc, this.camera)
+    this.raycaster.far = 240
+    const hits = this.raycaster.intersectObject(this.world.memorial.root, true)
+    return hits.some((hit) => hit.object.visible && this.world.memorial.contains(hit.object))
+  }
+
+  private setMemorialHover(hover: boolean): void {
+    if (this.memorialHover === hover) return
+    this.memorialHover = hover
+    this.canvas.style.cursor = hover ? 'pointer' : ''
   }
 
   private forward(): THREE.Vector3 {
@@ -1083,6 +1167,7 @@ export class GallardoEngine {
     const occidenteGate = v < -69.2 && v > -73.4 && (Math.abs(u + 22) < 3.5 || Math.abs(u) < 3.5 || Math.abs(u - 22) < 3.5)
     if (v < -56.2 && v > -70.8 && !inTunnel && !inLocker && !occidenteGate) return false
     if (Math.abs(v) > HALF_W + 0.4 && Math.abs(v) < HALF_W + 3.4 && Math.abs(u) < 8.4 && v < 0) return false
+    if (Math.hypot(u - MEMORIAL_U, v - MEMORIAL_V) < MEMORIAL_WALK_RADIUS) return false
     return true
   }
 
@@ -1233,6 +1318,8 @@ export class GallardoEngine {
     this.updateFly(dt)
     this.updateSeatNav(dt)
     this.goalReplay.update(dt)
+    this.world.memorial.setNightMix(this.nightMix)
+    this.world.memorial.update(dt, this.world.waterUniforms.uTime.value)
     if (!this.cinematic) this.walk(dt)
     if (!this.fly && !this.firstPerson && !this.cinematic && this.mode === '3d') this.controls.update()
     const cam = this.mode === '2d' ? this.ortho : this.camera

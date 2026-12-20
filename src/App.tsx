@@ -4,8 +4,10 @@ import { StadiumAmbience } from './lib/audio'
 import { composeShareUrl, readShareState, writeShareState, type LightId, type ShareState, type TribunaId } from './lib/share'
 import { ShareModal } from './components/ShareModal'
 import { GolesDock } from './components/GolesDock'
+import { TributeCard } from './components/TributeCard'
 import { SunComparePanel, type CompareRowSample } from './components/SunCompare'
 import { MATCH_GOALS } from './data/matchGoals'
+import { TRIBUTE_MILESTONES, TRIBUTE_POI_ID, type TributeOpenSource } from './data/tribute'
 import { COMPARE_DAY_END, COMPARE_DAY_START, COMPARE_DAY_STEP, defaultMatchDate, limaDate, representativeRows, sampleSun, sunsetLabel, statusLabel, type SunStatus } from './lib/sun'
 import { Vector3 } from 'three'
 import { GallardoEngine, type LightPreset, type SeatNavHud } from './three/engine'
@@ -45,6 +47,7 @@ export default function App() {
   const ambienceRef = useRef(new StadiumAmbience())
   const needleRef = useRef<HTMLDivElement>(null)
   const pinRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const openTributeRef = useRef<((source: TributeOpenSource) => void) | null>(null)
   const shared = useMemo(() => readShareState(), [])
 
   const [ready, setReady] = useState(false)
@@ -96,6 +99,11 @@ export default function App() {
     homeScore: 0,
     awayScore: 0,
   })
+  const [tributeOpen, setTributeOpen] = useState(false)
+  const [tributeYear, setTributeYear] = useState(TRIBUTE_MILESTONES[0].year)
+  const [tributeLights, setTributeLights] = useState(false)
+  const tributeOpenRef = useRef(false)
+  tributeOpenRef.current = tributeOpen
 
   const poi = POIS.find((item) => item.id === poiId) ?? POIS[0]
   const sector = SECTORS.find((item) => item.id === sectorId) ?? SECTORS[2]
@@ -140,6 +148,9 @@ export default function App() {
           }
         },
         onGoalReplay: (hud) => setGolesHud(hud),
+        onMemorialClick: () => {
+          if (!tributeOpenRef.current) openTributeRef.current?.('memorial_3d')
+        },
       },
       date,
       minutes,
@@ -172,7 +183,14 @@ export default function App() {
       setFirstPerson(true)
     } else if (shared.poi) {
       const found = POIS.find((item) => item.id === shared.poi)
-      if (found) engine.flyToPoi(found)
+      if (found?.id === TRIBUTE_POI_ID) {
+        setTributeOpen(true)
+        setPoiId(found.id)
+        engine.openTributeView()
+        trackEvent('tribute_open', { source: 'poi' })
+      } else if (found) {
+        engine.flyToPoi(found)
+      }
     }
     window.setTimeout(() => {
       const current = engine.getDateTime()
@@ -257,8 +275,58 @@ export default function App() {
     refreshSun(seat, date, current?.minutes ?? minutes)
   }
 
+  const openTribute = (source: TributeOpenSource) => {
+    if (tourOn) {
+      setTourOn(false)
+      setTourPlaying(false)
+    }
+    if (golesOpen) {
+      engineRef.current?.closeGoalReplay()
+      setGolesOpen(false)
+    }
+    if (engineRef.current?.isSeatNavActive()) engineRef.current.exitSeatNav()
+    setModal(null)
+    setSeatNav(null)
+    setFirstPerson(false)
+    setSeat(null)
+    engineRef.current?.highlightSeat(null)
+    setPoiId(TRIBUTE_POI_ID)
+    setTributeOpen(true)
+    engineRef.current?.openTributeView()
+    if (viewMode === '2d') setViewMode('3d')
+    trackEvent('tribute_open', { source })
+  }
+  openTributeRef.current = openTribute
+
+  const closeTribute = (restore = true) => {
+    if (restore) engineRef.current?.closeTributeView()
+    else engineRef.current?.dismissTribute()
+    setTributeOpen(false)
+    setTributeLights(false)
+    if (restore) {
+      setFirstPerson(engineRef.current?.isFirstPerson() ?? false)
+    }
+  }
+
+  const selectTributeYear = (year: number) => {
+    setTributeYear(year)
+    trackEvent('tribute_milestone_select', { year })
+  }
+
+  const toggleTributeLights = () => {
+    const next = !tributeLights
+    setTributeLights(next)
+    engineRef.current?.setTributeLights(next)
+    trackEvent('tribute_lights_toggle', { active: next })
+  }
+
   const goPoi = (next: Poi, source: PoiSource) => {
     trackEvent('poi_select', { poi_id: next.id, poi_name: next.name, source })
+    if (next.id === TRIBUTE_POI_ID) {
+      openTribute('poi')
+      return
+    }
+    if (tributeOpen) closeTribute(false)
     setPoiId(next.id)
     setSeat(null)
     engineRef.current?.highlightSeat(null)
@@ -501,6 +569,7 @@ export default function App() {
       setTourOn(false)
       setTourPlaying(false)
     }
+    if (tributeOpen) closeTribute(false)
     setModal(null)
     setGolesOpen(true)
     engineRef.current?.openGoalReplay(golesHud.index || 1)
@@ -565,7 +634,7 @@ export default function App() {
     : poi.blurb
 
   return (
-    <div className={`stage ${capturing ? 'capturing' : ''} ${seatNav ? `seat-nav seat-nav-${seatNav.mode}` : ''} ${golesOpen ? 'goles-open' : ''}`}>
+    <div className={`stage ${capturing ? 'capturing' : ''} ${seatNav ? `seat-nav seat-nav-${seatNav.mode}` : ''} ${golesOpen ? 'goles-open' : ''} ${tributeOpen ? 'tribute-open' : ''}`}>
       <canvas ref={canvasRef} />
 
       <div className="pins">
@@ -612,7 +681,7 @@ export default function App() {
         </div>
       </header>
 
-      {!firstPerson && !seatNav && !golesOpen && (
+      {!firstPerson && !seatNav && !golesOpen && !tributeOpen && (
         <aside className={`context glass ${contextOpen ? 'open' : 'collapsed'}`}>
           <button className="context-toggle" onClick={() => setContextOpen((v) => !v)} aria-expanded={contextOpen}>
             <span className="kicker">{seat ? 'Mi butaca' : `${poi.category} · ${poi.n} / ${POIS.length}`}</span>
@@ -631,7 +700,7 @@ export default function App() {
         </aside>
       )}
 
-      {!firstPerson && !tourOn && !seatNav && (
+      {!firstPerson && !tourOn && !seatNav && !tributeOpen && (
         <div className="bottom-actions">
           <button className="primary" onClick={() => {
             setModal('explora')
@@ -652,7 +721,12 @@ export default function App() {
             if (golesOpen) closeGoles()
             else openGoles()
           }}>Goles</button>
+          <button className="tribute-chip tribute-chip-bar" onClick={() => openTribute('hud')}>El Jet #11</button>
         </div>
+      )}
+
+      {!firstPerson && !tourOn && !seatNav && !golesOpen && !tributeOpen && (
+        <button className="tribute-chip tribute-float glass" onClick={() => openTribute('hud')}>El Jet #11</button>
       )}
 
       {tourOn && (
@@ -850,6 +924,16 @@ export default function App() {
         <div className="goles-flash" role="status">¡GOOOOL!</div>
       )}
 
+      {tributeOpen && (
+        <TributeCard
+          year={tributeYear}
+          lightsOn={tributeLights}
+          onSelectYear={selectTributeYear}
+          onToggleLights={toggleTributeLights}
+          onClose={() => closeTribute(true)}
+        />
+      )}
+
       {toast && <div className="toast glass">{toast}</div>}
 
       <p className="attrib">Satélite: Esri World Imagery · Edificios: © OpenStreetMap contributors</p>
@@ -883,6 +967,7 @@ export default function App() {
                   </div>
                   <button className="close" onClick={() => setModal(null)}>×</button>
                 </header>
+                <button className="tribute-chip explore-tribute" onClick={() => openTribute('hud')}>El Jet #11</button>
                 <div className="tabs">
                   {(['Todo', 'Exterior', 'Dentro', 'Césped', 'Gradas'] as const).map((item) => (
                     <button key={item} className={tab === item ? 'active' : ''} onClick={() => {

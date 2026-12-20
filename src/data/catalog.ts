@@ -65,6 +65,7 @@ export const POIS: Poi[] = [
   { id: 'tunel', n: 19, name: 'Túnel de Vestuarios', category: 'Dentro', blurb: 'Aproximado: el GLB v2.0 no modela interiores. Desde el césped se mira la boca del túnel; Caminar entra al volumen estimado.', u: 0, v: -33.5, y: 2.4, lookU: 0, lookV: -42, lookY: 1.6 },
   { id: 'vestuario', n: 20, name: 'Vestuario Local', category: 'Dentro', blurb: 'Aproximado: el vestuario no está en el GLB. La vista orbital queda en el concourse detrás de Occidente; Caminar entra al volumen estimado.', u: 10, v: -62.5, y: 3.4, lookU: 0, lookV: -56, lookY: 3.2 },
   { id: 'acceso', n: 21, name: 'Sala / Acceso Jugadores', category: 'Dentro', blurb: 'Aproximado: antesala entre el vestuario y el túnel. El volumen interior solo se recorre en primera persona.', u: 8, v: -60.5, y: 3.2, lookU: 0, lookV: -64, lookY: 1.8 },
+  { id: 'homenaje', n: 22, name: 'Homenaje a Alberto Gallardo · #11', category: 'Exterior', blurb: 'Memorial 3D en la explanada de Occidente dedicado a Alberto "El Jet" Gallardo, ídolo celeste y nombre del estadio.', u: 0, v: -85.4, y: 5.4, lookU: 0, lookV: -74, lookY: 5.2 },
 ]
 
 export const TOUR_IDS = ['aerea', 'fachada', 'rimac', 'occidente', 'techo', 'tunel', 'vestuario', 'centro', 'oriente', 'norte', 'marcador', 'puente']
