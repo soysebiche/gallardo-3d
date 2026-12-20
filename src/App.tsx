@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { POIS, SECTORS, TOUR_IDS, TRIBUNAS, WALK_SPOTS, type Poi } from './data/catalog'
 import { StadiumAmbience } from './lib/audio'
-import { copyShareUrl, readShareState, writeShareState, type LightId, type TribunaId } from './lib/share'
+import { composeShareUrl, readShareState, writeShareState, type LightId, type ShareState, type TribunaId } from './lib/share'
+import { ShareModal } from './components/ShareModal'
 import { SunComparePanel, type CompareRowSample } from './components/SunCompare'
 import { COMPARE_DAY_END, COMPARE_DAY_START, COMPARE_DAY_STEP, defaultMatchDate, limaDate, representativeRows, sampleSun, sunsetLabel, statusLabel, type SunStatus } from './lib/sun'
 import { Vector3 } from 'three'
@@ -52,7 +53,8 @@ export default function App() {
   const [matchday, setMatchday] = useState(shared.matchday === true)
   const [contextOpen, setContextOpen] = useState(() => window.innerWidth > 720)
   const [toast, setToast] = useState('')
-  const [modal, setModal] = useState<'explora' | 'butaca' | 'sol' | null>(null)
+  const [modal, setModal] = useState<'explora' | 'butaca' | 'sol' | 'compartir' | null>(null)
+  const [capturing, setCapturing] = useState(false)
   const [tab, setTab] = useState<'Todo' | Poi['category']>('Todo')
   const [poiId, setPoiId] = useState(shared.poi || 'aerea')
   const [pinsOn, setPinsOn] = useState(true)
@@ -167,20 +169,20 @@ export default function App() {
   }, [ambience])
 
   useEffect(() => {
-    if (!tourOn || !tourPlaying) return
+    if (!tourOn || !tourPlaying || capturing) return
     const id = window.setInterval(() => {
       setTourIndex((index) => (index + 1) % TOUR_IDS.length)
     }, 6500)
     return () => window.clearInterval(id)
-  }, [tourOn, tourPlaying])
+  }, [tourOn, tourPlaying, capturing])
 
   useEffect(() => {
-    if (!tourOn) return
+    if (!tourOn || capturing) return
     const next = POIS.find((item) => item.id === TOUR_IDS[tourIndex])
     if (!next) return
     setPoiId(next.id)
     engineRef.current?.flyToPoi(next)
-  }, [tourOn, tourIndex])
+  }, [tourOn, tourIndex, capturing])
 
   const refreshSun = (targetSeat: SeatRecord | null, iso = date, mins = minutes) => {
     const engine = engineRef.current
@@ -249,24 +251,31 @@ export default function App() {
     setModal(null)
   }
 
-  const share = async () => {
+  const shareStateFor = useCallback((includeSeat: boolean): ShareState => {
     const current = engineRef.current?.getDateTime()
-    const tribunaId: TribunaId = tribuna === 'Oriente' ? 'oriente' : tribuna === 'Popular' ? 'popular' : 'occidente'
-    const url = writeShareState({
+    const chosen = includeSeat ? (seat ?? engineRef.current?.findSeat(sectorId, fila, asiento) ?? null) : null
+    const tribunaId: TribunaId = chosen?.tribuna === 'Oriente' ? 'oriente' : chosen?.tribuna === 'Popular' ? 'popular' : 'occidente'
+    return {
       preset: current?.preset ?? preset,
       date: current?.dateIso ?? date,
       minutes: current?.minutes ?? minutes,
       matchday,
-      poi: seat ? undefined : poiId || undefined,
-      tribuna: seat ? tribunaId : undefined,
-      sector: seat?.sectorId,
-      fila: seat?.fila,
-      asiento: seat?.asiento,
+      poi: chosen ? undefined : poiId || undefined,
+      tribuna: chosen ? tribunaId : undefined,
+      sector: chosen?.sectorId,
+      fila: chosen?.fila,
+      asiento: chosen?.asiento,
       firstPerson,
-    })
-    const result = await copyShareUrl(url)
-    trackEvent('share_click', { method: result })
-    showToast(result === 'failed' ? 'No se pudo copiar el enlace' : 'Enlace copiado con tu vista actual')
+    }
+  }, [asiento, date, fila, firstPerson, matchday, minutes, poiId, preset, seat, sectorId])
+
+  const previewShareUrl = useCallback((includeSeat: boolean) => composeShareUrl(shareStateFor(includeSeat)), [shareStateFor])
+
+  const commitShareUrl = useCallback((includeSeat: boolean) => writeShareState(shareStateFor(includeSeat)), [shareStateFor])
+
+  const openShare = () => {
+    setModal('compartir')
+    trackEvent('share_modal_open')
   }
 
   const toggleAmbience = async () => {
@@ -375,7 +384,7 @@ export default function App() {
     : poi.blurb
 
   return (
-    <div className="stage">
+    <div className={`stage ${capturing ? 'capturing' : ''}`}>
       <canvas ref={canvasRef} />
 
       <div className="pins">
@@ -413,7 +422,7 @@ export default function App() {
             {ambience ? 'Ambiente · on' : 'Ambiente'}
           </button>
           <button className={matchday ? 'on' : ''} onClick={toggleMatchday}>{matchday ? 'Hinchada' : 'Día de partido'}</button>
-          <button onClick={() => void share()}>Compartir</button>
+          <button onClick={openShare}>Compartir</button>
           <button onClick={() => {
             const next = !pinsOn
             setPinsOn(next)
@@ -577,7 +586,24 @@ export default function App() {
 
       <p className="attrib">Satélite: Esri World Imagery · Edificios: © OpenStreetMap contributors</p>
 
-      {modal && (
+      {modal === 'compartir' && (
+        <ShareModal
+          engine={engineRef.current}
+          canvas={canvasRef.current}
+          seat={seat}
+          fallbackSeat={currentSeat()}
+          includeSeatDefault={Boolean(seat)}
+          pinsOn={pinsOn}
+          buildShareUrl={commitShareUrl}
+          previewShareUrl={previewShareUrl}
+          onClose={() => { if (!capturing) setModal(null) }}
+          onCleanView={() => setCapturing(true)}
+          onRestoreView={() => setCapturing(false)}
+          onToast={showToast}
+        />
+      )}
+
+      {modal && modal !== 'compartir' && (
         <div className={`modal-backdrop ${modal === 'sol' && compareRows ? 'compare-live' : ''}`} onClick={() => setModal(null)}>
           <div className={`modal glass ${modal === 'sol' ? 'sun-modal' : ''}`} onClick={(event) => event.stopPropagation()}>
             {modal === 'explora' && (

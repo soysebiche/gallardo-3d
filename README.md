@@ -57,7 +57,7 @@ Novedades v1.3:
 - Banquillos arqueados celeste/naranja, área técnica, mesa del cuarto árbitro y banderines
 - Cabinas de prensa, Palco Platino y ExperienSCia Platino con frentes de vidrio
 - Vallas LED 2026: 1xBet, Alkofarma, GWM, Puma, Caja Piura y Sporting Cristal
-- Compartir copia un enlace con luz, partido, fecha/hora y butaca, POI o primera persona
+- Compartir abre un panel con enlace, foto HD sin interfaz y video de cámara, con butaca opcional en el deep link
 - Ambiente procedural: brisa de Lima o hinchada según Día de partido
 
 Novedades v2.0:
@@ -79,3 +79,4 @@ Novedades v3.0:
 - Terreno satelital 720×720 m con recorte del barranco y del cauce del Rímac
 - 305 edificios reales de OpenStreetMap alineados 1:1 con la ortofoto
 - Atribución: Satélite: Esri World Imagery · Edificios: © OpenStreetMap contributors
+- Compartir exporta PNG y clips UI-free desde el canvas WebGL, con presets de cámara y marca de agua opcional

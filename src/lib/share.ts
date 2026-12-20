@@ -101,7 +101,7 @@ export function readShareState(): Partial<ShareState> {
   }
 }
 
-export function writeShareState(state: ShareState): string {
+export function composeShareUrl(state: ShareState): string {
   const params = new URLSearchParams()
   params.set('luz', state.preset)
   params.set('partido', state.matchday ? '1' : '0')
@@ -117,7 +117,12 @@ export function writeShareState(state: ShareState): string {
   }
   if (state.firstPerson) params.set('fp', '1')
   const query = params.toString()
-  const url = `${window.location.origin}${window.location.pathname}?${query}`
+  return `${window.location.origin}${window.location.pathname}?${query}`
+}
+
+export function writeShareState(state: ShareState): string {
+  const url = composeShareUrl(state)
+  const query = url.slice(url.indexOf('?') + 1)
   window.history.replaceState(null, '', `?${query}`)
   return url
 }
