@@ -3,10 +3,10 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { upgradeStadiumMaterials } from './pbrMaterials'
 import { scoreboardTexture } from './textures'
 
-export const GALLARDO_MODEL_URL = '/models/gallardo_v2.glb'
-export const GALLARDO_MODEL_BYTES = 3_813_620
+export const GALLARDO_MODEL_URL = '/models/gallardo_v3.glb'
+export const GALLARDO_MODEL_BYTES = 4_919_212
 
-const HIDDEN_PREVIEW = ['Pitch_Grass_Preview', 'Goals_Preview', 'Apron_Grass'] as const
+const HIDDEN_PREVIEW = ['Pitch_Grass_Preview', 'Goals_Preview', 'Apron_Grass', 'Lima_Hills_Silhouette'] as const
 
 const INTERIOR_BLOCKERS = [
   'Occidente_Bowl',
@@ -18,18 +18,22 @@ const INTERIOR_BLOCKERS = [
   'Occidente_Exterior_Wall',
   'Occidente_Palcos_Glass',
   'Occidente_PressBooth',
+  'Occidente_Facade_Detail_V3',
 ] as const
 
 const SHADOW_CASTERS = [
   'Occidente_Roof_Main',
   'Occidente_Roof_SouthWing',
   'Occidente_Roof_Trusses',
+  'Occidente_Roof_Fascia_V3',
   'Occidente_Bowl',
   'Occidente_Seats_Celeste',
   'Occidente_Seats_White',
   'Occidente_Exterior_Wall',
   'Occidente_Palcos_Glass',
   'Occidente_PressBooth',
+  'Occidente_Facade_Detail_V3',
+  'Occidente_Window_Mullions_V3',
   'Oriente_Bowl',
   'Oriente_Seats',
   'Oriente_BackWall_Sponsors',
@@ -47,6 +51,8 @@ const SHADOW_CASTERS = [
   'Evitamiento_Viaduct',
   'Sur_Retaining_Wall',
   'Sur_Barranco_Cliff',
+  'Floodlight_Towers_V3',
+  'Stand_Aisle_Rails_V3',
 ] as const
 
 const OCCLUDER_NAMES = [
@@ -65,11 +71,19 @@ const OCCLUDER_NAMES = [
   'NE_Scoreboard_Structure',
 ] as const
 
+export const FLOODLIGHT_HEADS: Array<[number, number, number]> = [
+  [-83.971, 37.6, 23.926],
+  [18.617, 37.6, 83.196],
+  [-16.363, 37.6, -91.12],
+  [86.89, 37.6, -34.914],
+]
+
 export interface StadiumModel {
   root: THREE.Group
   occluders: THREE.Object3D[]
   interiorBlockers: THREE.Object3D[]
   scoreboard: THREE.MeshStandardMaterial | null
+  floodLamps: THREE.MeshStandardMaterial[]
 }
 
 function materialsOf(mesh: THREE.Mesh): THREE.Material[] {
@@ -130,8 +144,27 @@ function upgradeScoreboard(root: THREE.Object3D): THREE.MeshStandardMaterial | n
   return led
 }
 
+function collectFloodLamps(root: THREE.Object3D): THREE.MeshStandardMaterial[] {
+  const lamps: THREE.MeshStandardMaterial[] = []
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return
+    materialsOf(obj).forEach((material) => {
+      if (!(material instanceof THREE.MeshStandardMaterial)) return
+      if (material.name !== 'Floodlight_LED_Lamp') return
+      material.emissive = new THREE.Color('#fff4cc')
+      material.emissiveIntensity = 0
+      material.roughness = 0.22
+      material.metalness = 0.08
+      material.needsUpdate = true
+      lamps.push(material)
+    })
+  })
+  return lamps
+}
+
 export function prepareStadiumModel(root: THREE.Group): StadiumModel {
-  root.name = 'gallardo_v2'
+  root.name = 'gallardo_v3'
+  // Identity root only. Quantized child nodes keep their dequantization scale.
   root.position.set(0, 0, 0)
   root.rotation.set(0, 0, 0)
   root.scale.set(1, 1, 1)
@@ -140,8 +173,6 @@ export function prepareStadiumModel(root: THREE.Group): StadiumModel {
     const node = root.getObjectByName(name)
     if (node) node.visible = false
   }
-  const cars = root.getObjectByName('Occidente_Parking_Cars')
-  if (cars) cars.visible = false
 
   const occluders: THREE.Object3D[] = []
   const interiorBlockers: THREE.Object3D[] = []
@@ -156,24 +187,44 @@ export function prepareStadiumModel(root: THREE.Group): StadiumModel {
     materialsOf(obj).forEach((material) => {
       prepareMaterial(material)
     })
-    if (obj.name === 'Occidente_Parking_Cars' || obj.parent?.name === 'Occidente_Parking_Cars') {
-      obj.visible = false
-    }
     const receive = obj.name !== 'Lima_Hills_Silhouette'
-    obj.castShadow = casterSet.has(obj.name) || obj.name.startsWith('Occidente_') || obj.name.startsWith('Oriente_') || obj.name.startsWith('PopularNorte_')
+    obj.castShadow =
+      casterSet.has(obj.name) ||
+      obj.name.startsWith('Occidente_') ||
+      obj.name.startsWith('Oriente_') ||
+      obj.name.startsWith('PopularNorte_')
     obj.receiveShadow = receive
-    if (obj.name === 'Lima_Hills_Silhouette' || obj.name === 'Sur_Barranco_Cliff') {
-      obj.castShadow = obj.name === 'Sur_Barranco_Cliff'
+    if (obj.name === 'Lima_Hills_Silhouette') {
+      obj.visible = false
+      obj.castShadow = false
       obj.receiveShadow = false
+    }
+    if (obj.name === 'Sur_Barranco_Cliff') {
+      obj.castShadow = true
+      obj.receiveShadow = true
+      materialsOf(obj).forEach((material) => {
+        if (material instanceof THREE.MeshStandardMaterial) {
+          material.vertexColors = true
+          material.needsUpdate = true
+        }
+      })
+    }
+    if (obj.name.startsWith('Occidente_Facade_Text_') || obj.name === 'Occidente_Facade_SignBoards_V3') {
+      obj.castShadow = true
+      obj.receiveShadow = true
+    }
+    if (obj.name === 'Floodlight_Towers_V3') {
+      obj.castShadow = true
+      obj.receiveShadow = true
     }
     if (occluderSet.has(obj.name)) occluders.push(obj)
     if (blockerSet.has(obj.name)) interiorBlockers.push(obj)
   })
 
   const scoreboard = upgradeScoreboard(root)
-  return { root, occluders, interiorBlockers, scoreboard }
+  const floodLamps = collectFloodLamps(root)
+  return { root, occluders, interiorBlockers, scoreboard, floodLamps }
 }
-
 
 export function loadStadiumModel(onProgress?: (ratio: number) => void): Promise<StadiumModel> {
   const loader = new GLTFLoader()

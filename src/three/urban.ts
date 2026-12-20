@@ -1,15 +1,14 @@
 import * as THREE from 'three'
 import geometry from '../data/geometry.json'
 import { pitchToWorld } from './frame'
+import { buildOsmBuildings } from './osmBuildings'
 import {
   applyPbrMaps,
-  buildingFacadeMaps,
   contactShadowTexture,
-  dryEarthMaps,
   foliageMaps,
   gravelMaps,
-  urbanGroundMaps,
 } from './pbrMaterials'
+import { buildSatelliteTerrain, type SatelliteHandles } from './satellite'
 
 function pointInRing(x: number, z: number, ring: number[][]): boolean {
   let inside = false
@@ -22,23 +21,6 @@ function pointInRing(x: number, z: number, ring: number[][]): boolean {
     if (intersects) inside = !inside
   }
   return inside
-}
-
-function groundWithHoles(): THREE.BufferGeometry {
-  const shape = new THREE.Shape()
-  shape.absarc(0, 0, 520, 0, Math.PI * 2, false)
-  const hole = (x0: number, z0: number, x1: number, z1: number) => {
-    const path = new THREE.Path()
-    path.moveTo(x0, -z0)
-    path.lineTo(x1, -z0)
-    path.lineTo(x1, -z1)
-    path.lineTo(x0, -z1)
-    path.closePath()
-    shape.holes.push(path)
-  }
-  hole(-175, 18, 48, 205)
-  hole(150, 42, 230, 175)
-  return new THREE.ShapeGeometry(shape, 48)
 }
 
 function distToSegment(x: number, z: number, ax: number, az: number, bx: number, bz: number): number {
@@ -61,12 +43,6 @@ function inRiverBed(x: number, z: number, margin = 8): boolean {
   return x > -175 - margin && x < 58 + margin && z > 22 - margin && z < 192 + margin
 }
 
-function inStadiumFootprint(x: number, z: number, margin = 10): boolean {
-  if (Math.hypot(x, z) < 112 + margin) return true
-  if (pointInRing(x, z, geometry.leisure) || pointInRing(x, z, geometry.standsOuter)) return true
-  return false
-}
-
 function inParkingLot(x: number, z: number, margin = 2): boolean {
   return x > -107.3 - margin && x < -31.2 + margin && z > -97.8 - margin && z < 17.8 + margin
 }
@@ -83,14 +59,6 @@ function onBridgeOrRoad(x: number, z: number, margin = 10): boolean {
   return roads.some((pts) => nearPolyline(x, z, pts, margin))
 }
 
-function blocked(x: number, z: number, margin = 10): boolean {
-  if (inStadiumFootprint(x, z, margin)) return true
-  if (inParkingLot(x, z, margin)) return true
-  if (inRiverBed(x, z, margin)) return true
-  if (onBridgeOrRoad(x, z, margin)) return true
-  return false
-}
-
 function treeBlocked(x: number, z: number): boolean {
   if (Math.hypot(x, z) < 98) return true
   if (pointInRing(x, z, geometry.standsOuter)) return true
@@ -98,19 +66,6 @@ function treeBlocked(x: number, z: number): boolean {
   if (inRiverBed(x, z, 10)) return true
   if (onBridgeOrRoad(x, z, 8)) return true
   return false
-}
-
-function footprintClear(x: number, z: number, w: number, d: number): boolean {
-  const hx = w * 0.55
-  const hz = d * 0.55
-  const samples: Array<[number, number]> = [
-    [x, z],
-    [x - hx, z - hz],
-    [x + hx, z - hz],
-    [x - hx, z + hz],
-    [x + hx, z + hz],
-  ]
-  return samples.every(([sx, sz]) => !blocked(sx, sz, 12))
 }
 
 function addContact(root: THREE.Object3D, x: number, y: number, z: number, sx: number, sz: number): void {
@@ -129,80 +84,21 @@ function addContact(root: THREE.Object3D, x: number, y: number, z: number, sx: n
   root.add(mesh)
 }
 
-export function buildUrbanContext(root: THREE.Group): void {
-  const urban = applyPbrMaps(urbanGroundMaps(), { roughness: 0.94, bumpScale: 0.05 })
-  urban.map!.repeat.set(10, 10)
-  urban.roughnessMap!.repeat.set(10, 10)
-  urban.bumpMap!.repeat.set(10, 10)
-
-  const ground = new THREE.Mesh(groundWithHoles(), urban)
-  ground.rotation.x = -Math.PI / 2
-  ground.position.y = -0.62
-  ground.receiveShadow = true
-  ground.name = 'Urban_Ground'
-  root.add(ground)
+export function buildUrbanContext(root: THREE.Group): SatelliteHandles {
+  const satellite = buildSatelliteTerrain()
+  root.add(satellite.group)
+  buildOsmBuildings(root)
 
   const valley = new THREE.Mesh(
-    new THREE.PlaneGeometry(280, 240),
-    applyPbrMaps(gravelMaps(), { roughness: 0.96, bumpScale: 0.1, color: 0x6a6254 }),
+    new THREE.PlaneGeometry(420, 280),
+    applyPbrMaps(gravelMaps(), { roughness: 0.96, bumpScale: 0.1, color: 0x5c5648 }),
   )
   valley.rotation.x = -Math.PI / 2
-  valley.position.set(-58, -19.35, 112)
+  valley.position.set(-40, -19.28, 108)
   valley.receiveShadow = true
   root.add(valley)
 
-  const cliffTop = new THREE.Mesh(
-    new THREE.RingGeometry(118, 168, 40, 1, 0.4, 1.6),
-    applyPbrMaps(dryEarthMaps(), { roughness: 0.96, bumpScale: 0.08 }),
-  )
-  cliffTop.rotation.x = -Math.PI / 2
-  cliffTop.position.set(-20, -0.42, 70)
-  cliffTop.receiveShadow = true
-  root.add(cliffTop)
-
-  const palettes: Array<[number, number, number]> = [
-    [196, 122, 86],
-    [214, 196, 164],
-    [168, 174, 180],
-    [186, 154, 128],
-    [154, 168, 176],
-    [206, 186, 150],
-  ]
   const dummy = new THREE.Object3D()
-  palettes.forEach((tint, paletteIndex) => {
-    const spots: Array<{ x: number; z: number; h: number; w: number; d: number; rot: number }> = []
-    for (let i = 0; i < 70; i++) {
-      const ang = (i / 70) * Math.PI * 2 + paletteIndex * 0.21
-      const r = 148 + ((i * 7 + paletteIndex * 3) % 9) * 14
-      const x = Math.cos(ang) * r
-      const z = Math.sin(ang) * r
-      const w = 10 + (i % 4) * 2.1
-      const d = 8.5 + (i % 3) * 1.8
-      if (!footprintClear(x, z, w, d)) continue
-      spots.push({
-        x,
-        z,
-        h: 8 + ((i + paletteIndex) % 5) * 3.1,
-        w,
-        d,
-        rot: ang * 0.4,
-      })
-    }
-    if (!spots.length) return
-    const mat = applyPbrMaps(buildingFacadeMaps(tint), { roughness: 0.76, bumpScale: 0.04 })
-    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, spots.length)
-    mesh.castShadow = true
-    mesh.receiveShadow = true
-    spots.forEach((spot, i) => {
-      dummy.position.set(spot.x, spot.h / 2 - 0.25, spot.z)
-      dummy.rotation.set(0, spot.rot, 0)
-      dummy.scale.set(spot.w, spot.h, spot.d)
-      dummy.updateMatrix()
-      mesh.setMatrixAt(i, dummy.matrix)
-    })
-    mesh.instanceMatrix.needsUpdate = true
-    root.add(mesh)
-  })
 
   const foliage = applyPbrMaps(foliageMaps(), { roughness: 0.88, bumpScale: 0.1, color: 0x93a06e })
   const foliageB = applyPbrMaps(foliageMaps(), { roughness: 0.9, bumpScale: 0.1, color: 0x6d7850 })
@@ -371,4 +267,5 @@ export function buildUrbanContext(root: THREE.Group): void {
   addContact(root, dugB.x, 0.04, dugB.z, 10, 4)
   addContact(root, -40, -16.6, 70, 90, 10)
 
+  return satellite
 }

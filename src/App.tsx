@@ -319,7 +319,7 @@ export default function App() {
           <Crest />
           <div>
             <strong>Estadio Alberto Gallardo · Sporting Cristal</strong>
-            <span>San Martín de Porres · Lima · v2.1</span>
+            <span>San Martín de Porres · Lima · v3.0</span>
           </div>
         </div>
         <div className="presets">
@@ -453,6 +453,8 @@ export default function App() {
       )}
 
       {toast && <div className="toast glass">{toast}</div>}
+
+      <p className="attrib">Satélite: Esri World Imagery · Edificios: © OpenStreetMap contributors</p>
 
       {modal && (
         <div className="modal-backdrop" onClick={() => setModal(null)}>
@@ -591,7 +593,7 @@ export default function App() {
         <div className="loader" role="status" aria-live="polite">
           <div className="loader-card glass">
             <Crest />
-            <strong>Cargando el Gallardo v2.1</strong>
+            <strong>Cargando el Gallardo v3.0</strong>
             <p>Descargando el modelo 3D del estadio…</p>
             <div className="loader-bar" aria-hidden="true">
               <span style={{ width: `${Math.round(loadProgress * 100)}%` }} />
