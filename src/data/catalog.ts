@@ -28,7 +28,8 @@ export interface SectorDef {
 export const SPONSORS = ['1xBet', 'Alkofarma', 'GWM', 'Puma', 'Caja Piura', 'Sporting Cristal'] as const
 
 export const SECTORS: SectorDef[] = [
-  { id: 'palco-platino', tribuna: 'Occidente', name: 'Palco Platino', rows: 2, seats: 16, note: 'Palcos en la parte alta de Occidente, bajo el techo.' },
+  { id: 'experienscia-platino', tribuna: 'Occidente', name: 'ExperienSCia Platino', rows: 2, seats: 12, note: 'Experiencia premium en palcos de Occidente. Filas y asientos estimados.' },
+  { id: 'palco-platino', tribuna: 'Occidente', name: 'Palco Platino', rows: 2, seats: 16, note: 'Palcos con frente de vidrio en la parte alta de Occidente, bajo el techo.' },
   { id: 'occidente-vip', tribuna: 'Occidente', name: 'Occidente VIP', rows: 4, seats: 22, note: 'Zona VIP cubierta de la tribuna Alfredo Quesada.' },
   { id: 'occidente-a', tribuna: 'Occidente', name: 'Occidente Butaca Zona A', rows: 8, seats: 24, note: 'Butacas centrales cubiertas, lado norte.' },
   { id: 'occidente-b', tribuna: 'Occidente', name: 'Occidente Butaca Zona B', rows: 8, seats: 24, note: 'Butacas centrales cubiertas, centro-norte.' },
@@ -36,7 +37,8 @@ export const SECTORS: SectorDef[] = [
   { id: 'occidente-d', tribuna: 'Occidente', name: 'Occidente Butaca Zona D', rows: 8, seats: 24, note: 'Butacas centrales cubiertas, lado sur.' },
   { id: 'occidente-lateral', tribuna: 'Occidente', name: 'Occidente Lateral', rows: 8, seats: 18, note: 'Laterales de Occidente, numeración orientativa.' },
   { id: 'occidente-conadis', tribuna: 'Occidente', name: 'Occidente CONADIS', rows: 1, seats: 12, note: 'Espacios accesibles en la primera línea de Occidente.' },
-  { id: 'oriente-1955', tribuna: 'Oriente', name: 'Oriente Central Butaca 1955', rows: 12, seats: 28, note: 'Tribuna Julio César Uribe, sector central descubierto.' },
+  { id: 'oriente-1955', tribuna: 'Oriente', name: 'Oriente Central Butaca 1955', rows: 8, seats: 28, note: 'Tribuna Julio César Uribe, sector central descubierto con butaca.' },
+  { id: 'oriente-central', tribuna: 'Oriente', name: 'Oriente Central', rows: 6, seats: 26, note: 'Oriente central, distinto de Oriente Central Butaca 1955 en la tabla Joinnus.' },
   { id: 'oriente-lateral', tribuna: 'Oriente', name: 'Oriente Lateral', rows: 10, seats: 20, note: 'Laterales de Oriente, con vomitorios de acceso.' },
   { id: 'popular-norte', tribuna: 'Popular', name: 'Popular Norte', rows: 12, seats: 32, note: 'Tribuna Roberto Palacios, detrás del arco norte. Barra local.' },
 ]
@@ -55,13 +57,13 @@ export const POIS: Poi[] = [
   { id: 'oriente', n: 11, name: 'Oriente 1955', category: 'Gradas', blurb: 'Oriente Central Butaca 1955, tribuna descubierta frente a Occidente.', u: -2, v: 48, y: 8, lookU: 0, lookV: 0, lookY: 1 },
   { id: 'norte', n: 12, name: 'Popular Norte', category: 'Gradas', blurb: 'Popular detrás del arco NNE. Tribuna de la barra, con acentos celestes.', u: 62, v: 0, y: 8, lookU: 0, lookV: 0, lookY: 1 },
   { id: 'sur', n: 13, name: 'Cabecera Sur', category: 'Exterior', blurb: 'Cabecera Sur · No habilitada (Río Rímac). Talud celeste cerrado, sin butacas.', u: -28, v: 0, y: 7, lookU: -66, lookV: 0, lookY: 5 },
-  { id: 'marcador', n: 14, name: 'Marcador', category: 'Gradas', blurb: 'Pantalla LED negra montada sobre el muro posterior de Oriente.', u: 0, v: 62, y: 16, lookU: 0, lookV: 52, lookY: 12 },
+  { id: 'marcador', n: 14, name: 'Marcador', category: 'Gradas', blurb: 'Pantalla LED sobre el muro posterior de Oriente, con el gráfico SC · ALBERTO GALLARDO.', u: 0, v: 62, y: 16, lookU: 0, lookV: 52, lookY: 12 },
   { id: 'banquillo', n: 15, name: 'Banquillo Local', category: 'Césped', blurb: 'Área técnica y banquillo local sobre la banda de Occidente.', u: -8, v: -38.2, y: 2.2, lookU: 0, lookV: 0, lookY: 1 },
   { id: 'centro', n: 16, name: 'Centro del Campo', category: 'Césped', blurb: 'Círculo central. El campo mide 107,7 × 72,8 m según OpenStreetMap.', u: 0, v: -8, y: 2.4, lookU: 18, lookV: 0, lookY: 1 },
   { id: 'arco-norte', n: 17, name: 'Arco Norte', category: 'Césped', blurb: 'Arco del extremo NNE, frente a Popular Norte.', u: 42, v: 6, y: 2.6, lookU: 54, lookV: 0, lookY: 1.2 },
   { id: 'arco-sur', n: 18, name: 'Arco Sur', category: 'Césped', blurb: 'Arco del extremo SSW, hacia el río y la cabecera Sur cerrada.', u: -42, v: -6, y: 2.6, lookU: -54, lookV: 0, lookY: 1.2 },
   { id: 'tunel', n: 19, name: 'Túnel de Vestuarios', category: 'Dentro', blurb: 'Salida de jugadores desde Occidente hacia el centro del campo.', u: 0, v: -50, y: 2.1, lookU: 0, lookV: -20, lookY: 1.6 },
-  { id: 'vestuario', n: 20, name: 'Vestuario Local', category: 'Dentro', blurb: 'Vestuario local celeste y blanco, con casilleros. Interior aproximado.', u: 0, v: -70, y: 2.2, lookU: 0, lookV: -62, lookY: 1.8 },
+  { id: 'vestuario', n: 20, name: 'Vestuario Local', category: 'Dentro', blurb: 'Vestuario local celeste y blanco, con casilleros, banca y pizarra táctica.', u: 0, v: -70, y: 2.2, lookU: 0, lookV: -62, lookY: 1.8 },
   { id: 'acceso', n: 21, name: 'Sala / Acceso Jugadores', category: 'Dentro', blurb: 'Antesala entre el vestuario y el túnel de salida al campo.', u: 6, v: -62, y: 2.2, lookU: 0, lookV: -52, lookY: 1.6 },
 ]
 
