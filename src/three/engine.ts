@@ -4,6 +4,7 @@ import { POIS, SPONSORS, type Poi } from '../data/catalog'
 import { limaDate, sampleSun, type SunStatus } from '../lib/sun'
 import { createAtmosphere, type AtmosphereHandles } from './environment'
 import { HALF_L, HALF_W, pitchToWorld, worldToPitch, yawFromPitch } from './frame'
+import { GoalReplay, type GoalReplayHud } from './goalReplay'
 import { loadStadiumModel } from './model'
 import { ledSponsorTexture } from './textures'
 import {
@@ -62,6 +63,7 @@ export interface GallardoEngineOptions {
   onHeading: (heading: number) => void
   onPins: (pins: Array<{ id: string; x: number; y: number; visible: boolean }>) => void
   onSeatNav?: (hud: SeatNavHud | null) => void
+  onGoalReplay?: (hud: GoalReplayHud) => void
   onProgress?: (ratio: number) => void
   onReady?: () => void
   onError?: (message: string) => void
@@ -133,7 +135,9 @@ export class GallardoEngine {
   private lastViewportKey = ''
   private cinematic = false
   private afterRender: (() => void) | null = null
+  private goalReplay: GoalReplay
   private onSeatNav?: GallardoEngineOptions['onSeatNav']
+  private onGoalReplay?: GallardoEngineOptions['onGoalReplay']
   private seatNavMode: SeatNavMode | null = null
   private seatNavSeat: SeatRecord | null = null
   private seatNavNearest: SeatRecord | null = null
@@ -158,6 +162,7 @@ export class GallardoEngine {
     this.onReady = options.onReady
     this.onError = options.onError
     this.onSeatNav = options.onSeatNav
+    this.onGoalReplay = options.onGoalReplay
     this.dateIso = dateIso
     this.minutes = minutes
 
@@ -194,6 +199,8 @@ export class GallardoEngine {
     this.world = buildWorld()
     this.seats = this.world.seats
     this.scene.add(this.world.root)
+    this.goalReplay = new GoalReplay((hud) => this.onGoalReplay?.(hud))
+    this.scene.add(this.goalReplay.root)
     this.world.satelliteAnisotropy(this.renderer.capabilities.getMaxAnisotropy())
     this.onProgress?.(0.04)
     void this.loadModel()
@@ -234,6 +241,7 @@ export class GallardoEngine {
     cancelAnimationFrame(this.raf)
     this.controls.dispose()
     this.atmosphere.dispose()
+    this.goalReplay.dispose()
     this.renderer.dispose()
     window.removeEventListener('resize', this.resize)
     window.removeEventListener('keydown', this.onKeyDown)
@@ -250,6 +258,40 @@ export class GallardoEngine {
 
   setMatchday(on: boolean): void {
     this.world.crowd.visible = on
+  }
+
+  openGoalReplay(index = 1): void {
+    if (this.mode === '2d') this.setViewMode('3d')
+    this.goalReplay.open(index)
+  }
+
+  closeGoalReplay(): void {
+    this.goalReplay.close()
+  }
+
+  isGoalReplayOpen(): boolean {
+    return this.goalReplay.isVisible()
+  }
+
+  selectGoalReplay(index: number): void {
+    this.goalReplay.select(index, true)
+  }
+
+  setGoalReplayPlaying(playing: boolean): void {
+    this.goalReplay.setPlaying(playing)
+  }
+
+  replayCurrentGoal(): void {
+    this.goalReplay.replay()
+  }
+
+  toggleGoalReplaySpeed(): 0.5 | 1 {
+    return this.goalReplay.toggleSpeed()
+  }
+
+  flyToGoalBroadcast(): void {
+    const pose = this.goalReplay.broadcastPose(this.canvas.clientWidth < 760)
+    this.flyToPose(pose.position, pose.target, 1.25)
   }
 
   isMatchday(): boolean {
@@ -1190,6 +1232,7 @@ export class GallardoEngine {
     }
     this.updateFly(dt)
     this.updateSeatNav(dt)
+    this.goalReplay.update(dt)
     if (!this.cinematic) this.walk(dt)
     if (!this.fly && !this.firstPerson && !this.cinematic && this.mode === '3d') this.controls.update()
     const cam = this.mode === '2d' ? this.ortho : this.camera

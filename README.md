@@ -80,3 +80,4 @@ Novedades v3.0:
 - 305 edificios reales de OpenStreetMap alineados 1:1 con la ortofoto
 - Atribución: Satélite: Esri World Imagery · Edificios: © OpenStreetMap contributors
 - Compartir exporta PNG y clips UI-free desde el canvas WebGL, con presets de cámara y marca de agua opcional
+- Goles 3D recrea en el césped los cinco goles de Sporting Cristal 4–1 Cienciano (22 nov 2026). Los datos del partido son oficiales; las trayectorias son una recreación 3D

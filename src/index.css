@@ -498,9 +498,95 @@ button { cursor: pointer; }
 .stage.capturing .seat-action-bar,
 .stage.capturing .seat-stand-badge,
 .stage.capturing .modal-backdrop,
-.stage.capturing .loader {
+.stage.capturing .loader,
+.stage.capturing .goles-dock,
+.stage.capturing .goles-flash,
+.stage.capturing .goles-float {
   display: none !important;
 }
+
+.goles-dock {
+  position: absolute;
+  left: 14px;
+  bottom: 78px;
+  z-index: 7;
+  width: min(520px, calc(100vw - 120px));
+  padding: 12px 14px 12px;
+  border-radius: 18px;
+  display: grid;
+  gap: 8px;
+}
+.goles-dock.flash {
+  box-shadow: 0 0 0 1px rgba(245, 215, 110, 0.55), var(--shadow);
+}
+.goles-dock-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: start;
+}
+.goles-dock-head strong { display: block; font-size: 14px; }
+.goles-dock-head p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.goles-live-score {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: rgba(0, 168, 232, 0.16);
+  font-size: 12px;
+  flex: none;
+}
+.goles-live-score b { font-size: 18px; letter-spacing: 0.04em; }
+.goles-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.goles-chips button,
+.goles-controls button,
+.goles-float {
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  padding: 7px 10px;
+  color: #f4fbff;
+  font-size: 12px;
+}
+.goles-chips button.active,
+.goles-controls button.primary,
+.goles-controls button.on {
+  background: linear-gradient(180deg, #38bdf8, #00a8e8);
+  color: #04202c;
+  font-weight: 700;
+}
+.goles-desc { margin: 0; font-size: 13px; color: var(--ink); }
+.goles-desc span { display: block; color: var(--muted); margin-top: 2px; }
+.goles-note { margin: 0; color: #fde68a; font-size: 11px; }
+.goles-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.goles-flash {
+  position: absolute;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  pointer-events: none;
+  font-size: clamp(36px, 8vw, 72px);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #f4fbff;
+  text-shadow: 0 0 18px rgba(0, 168, 232, 0.85), 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.goles-float {
+  position: absolute;
+  top: 78px;
+  left: 14px;
+  z-index: 6;
+  background: var(--glass-strong);
+}
+.stage.goles-open .attrib,
+.stage.goles-open .pins,
+.stage.goles-open .compass { display: none; }
 
 .walk-seat-pill,
 .seat-action-bar,
@@ -674,6 +760,19 @@ button { cursor: pointer; }
     gap: 6px;
   }
   .bottom-actions button { padding: 8px 10px; font-size: 12px; }
+  .goles-dock {
+    left: 8px;
+    right: 8px;
+    width: auto;
+    top: 132px;
+    bottom: auto;
+    max-height: min(34vh, 268px);
+    overflow: auto;
+    padding: 10px 12px;
+  }
+  .goles-float { top: 64px; left: 8px; }
+  .goles-flash { top: 58%; }
+  .stage.goles-open .hud { bottom: 86px; }
   .hud { right: 8px; bottom: 10px; gap: 6px; }
   .compass { width: 54px; height: 54px; }
   .hud button, .orbit button { width: 36px; height: 36px; }
@@ -736,4 +835,6 @@ button { cursor: pointer; }
 @media (max-width: 420px) {
   .orbit { display: none; }
   .context { bottom: 96px; }
+  .goles-dock { top: 126px; bottom: auto; }
+  .stage.goles-open .bottom-actions { right: 52px; }
 }
