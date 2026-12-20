@@ -403,6 +403,102 @@ button { cursor: pointer; }
   letter-spacing: 0.01em;
 }
 
+.share-modal { width: min(560px, 100%); }
+.share-section { display: grid; gap: 12px; }
+.share-url { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.share-url input {
+  background: rgba(255,255,255,0.06);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  color: var(--ink);
+}
+.share-preview {
+  border-radius: 16px;
+  overflow: hidden;
+  background: rgba(255,255,255,0.04);
+  min-height: 160px;
+  display: grid;
+  place-items: center;
+}
+.share-preview img, .share-preview video {
+  display: block;
+  width: 100%;
+  max-height: min(42vh, 360px);
+  object-fit: contain;
+  background: #041018;
+}
+.toggle-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--line);
+}
+.toggle-row input { margin-top: 3px; accent-color: #00a8e8; }
+.toggle-row span { display: grid; gap: 2px; }
+.toggle-row small { color: var(--muted); font-size: 12px; }
+.share-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.share-actions button:disabled { opacity: 0.45; cursor: default; }
+.preset-grid { display: grid; gap: 8px; }
+.preset-card {
+  text-align: left;
+  border-radius: 14px !important;
+  display: grid;
+  gap: 4px;
+  padding: 12px !important;
+}
+.preset-card span, .preset-card small { color: var(--muted); font-size: 12px; }
+.preset-card.active {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: var(--celeste-2);
+}
+.share-fallback {
+  margin: 0;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(250, 204, 21, 0.12);
+  color: #fde68a;
+  font-size: 13px;
+}
+.record-pill {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 999px;
+}
+.record-pill span { font-size: 13px; }
+.record-pill button {
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  padding: 6px 10px;
+}
+.stage.capturing .topbar,
+.stage.capturing .context,
+.stage.capturing .bottom-actions,
+.stage.capturing .hud,
+.stage.capturing .pins,
+.stage.capturing .tourbar,
+.stage.capturing .attrib,
+.stage.capturing .toast,
+.stage.capturing .walk-exit,
+.stage.capturing .walk-pills,
+.stage.capturing .joystick,
+.stage.capturing .dpad,
+.stage.capturing .modal-backdrop,
+.stage.capturing .loader {
+  display: none !important;
+}
+
 .joystick {
   position: absolute;
   left: 18px;
@@ -524,6 +620,9 @@ button { cursor: pointer; }
   .tourbar { bottom: 108px; max-width: calc(100vw - 28px); }
   .modal-backdrop { padding: 8px; align-items: end; }
   .modal { max-height: min(78vh, 720px); border-radius: 18px; padding: 12px; }
+  .share-modal { width: 100%; max-height: min(84vh, 760px); }
+  .share-preview img, .share-preview video { max-height: min(34vh, 280px); }
+  .record-pill { bottom: 16px; max-width: calc(100vw - 24px); }
   .modal.sun-modal { width: 100%; max-height: min(84vh, 760px); padding-top: 0; }
   .modal.sun-modal header { margin: 0 -12px 10px; padding: 12px 12px 8px; }
   .modal h2 { font-size: 22px; }

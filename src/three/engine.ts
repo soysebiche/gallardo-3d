@@ -16,6 +16,22 @@ export interface CameraPose {
   target: THREE.Vector3
 }
 
+export interface ViewSnapshot {
+  px: number
+  py: number
+  pz: number
+  tx: number
+  ty: number
+  tz: number
+  firstPerson: boolean
+  yaw: number
+  pitch: number
+  viewMode: ViewMode
+  dateIso: string
+  minutes: number
+  preset: LightPreset
+}
+
 export interface EngineHud {
   heading: number
   mode: ViewMode
@@ -95,6 +111,8 @@ export class GallardoEngine {
   private lastPinsCamKey = ''
   private pinsNeedSettle = true
   private lastViewportKey = ''
+  private cinematic = false
+  private afterRender: (() => void) | null = null
 
   constructor(options: GallardoEngineOptions, dateIso: string, minutes: number) {
     this.canvas = options.canvas
@@ -227,6 +245,94 @@ export class GallardoEngine {
 
   getDateTime(): { dateIso: string; minutes: number; preset: LightPreset } {
     return { dateIso: this.dateIso, minutes: this.minutes, preset: this.preset }
+  }
+
+  getCanvas(): HTMLCanvasElement {
+    return this.canvas
+  }
+
+  renderFrame(): void {
+    const cam = this.mode === '2d' ? this.ortho : this.camera
+    this.renderer.render(this.scene, cam)
+    this.afterRender?.()
+  }
+
+  setAfterRender(handler: (() => void) | null): void {
+    this.afterRender = handler
+  }
+
+  setCinematicLock(locked: boolean): void {
+    this.cinematic = locked
+    if (locked) {
+      this.fly = null
+      this.controls.enabled = false
+      return
+    }
+    this.controls.enabled = this.mode === '3d' && !this.firstPerson
+  }
+
+  setCinematicPose(position: THREE.Vector3, target: THREE.Vector3): void {
+    this.exitFirstPerson()
+    if (this.mode === '2d') this.setViewMode('3d')
+    this.fly = null
+    this.cinematic = true
+    this.controls.enabled = false
+    this.camera.position.copy(position)
+    this.controls.target.copy(target)
+    this.camera.lookAt(target)
+  }
+
+  setLiveMinutes(minutes: number): void {
+    this.minutes = minutes
+    this.preset = this.inferPreset(minutes)
+    this.applySun(false)
+  }
+
+  snapshotView(): ViewSnapshot {
+    const p = this.camera.position
+    const t = this.controls.target
+    return {
+      px: p.x,
+      py: p.y,
+      pz: p.z,
+      tx: t.x,
+      ty: t.y,
+      tz: t.z,
+      firstPerson: this.firstPerson,
+      yaw: this.yaw,
+      pitch: this.pitch,
+      viewMode: this.mode,
+      dateIso: this.dateIso,
+      minutes: this.minutes,
+      preset: this.preset,
+    }
+  }
+
+  restoreView(snapshot: ViewSnapshot): void {
+    this.cinematic = false
+    this.fly = null
+    this.setDateTime(snapshot.dateIso, snapshot.minutes, snapshot.preset)
+    if (snapshot.viewMode === '2d') {
+      this.exitFirstPerson()
+      this.setViewMode('2d')
+      return
+    }
+    this.setViewMode('3d')
+    if (snapshot.firstPerson) {
+      const from = new THREE.Vector3(snapshot.px, snapshot.py, snapshot.pz)
+      const look = from.clone().add(new THREE.Vector3(
+        Math.sin(snapshot.yaw) * Math.cos(snapshot.pitch),
+        Math.sin(snapshot.pitch),
+        Math.cos(snapshot.yaw) * Math.cos(snapshot.pitch),
+      ))
+      this.enterFirstPerson(from, look)
+      return
+    }
+    this.exitFirstPerson()
+    this.camera.position.set(snapshot.px, snapshot.py, snapshot.pz)
+    this.controls.target.set(snapshot.tx, snapshot.ty, snapshot.tz)
+    this.controls.enabled = true
+    this.controls.update()
   }
 
   getCameraToken(): string {
@@ -560,7 +666,7 @@ export class GallardoEngine {
   }
 
   private onPointerDown = (event: PointerEvent): void => {
-    if (!this.firstPerson) return
+    if (this.cinematic || !this.firstPerson) return
     this.dragging = true
     this.lastPointer = { x: event.clientX, y: event.clientY }
     this.canvas.setPointerCapture?.(event.pointerId)
@@ -819,10 +925,11 @@ export class GallardoEngine {
       })
     }
     this.updateFly(dt)
-    this.walk(dt)
-    if (!this.fly && !this.firstPerson && this.mode === '3d') this.controls.update()
+    if (!this.cinematic) this.walk(dt)
+    if (!this.fly && !this.firstPerson && !this.cinematic && this.mode === '3d') this.controls.update()
     const cam = this.mode === '2d' ? this.ortho : this.camera
     this.renderer.render(this.scene, cam)
+    this.afterRender?.()
     this.publishHud(performance.now())
   }
 }
