@@ -181,13 +181,14 @@ button { cursor: pointer; }
   width: min(980px, 100%);
   max-height: min(86vh, 760px);
   overflow: auto;
+  overflow-x: hidden;
   border-radius: 22px;
   padding: 16px;
   background: var(--glass-strong);
 }
 .modal header { display: flex; justify-content: space-between; gap: 12px; align-items: start; }
 .modal h2 { margin: 0; font-size: 28px; }
-.modal .close { width: 36px; height: 36px; padding: 0; }
+.modal .close { width: 36px; height: 36px; padding: 0; flex: none; }
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
 .tabs button.active { background: rgba(56, 189, 248, 0.22); border-color: var(--celeste-2); }
 
@@ -222,6 +223,108 @@ button { cursor: pointer; }
 .timeline .directo { background: #facc15; }
 .timeline .noche { background: #312e81; }
 .timeline-labels { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin-top: 4px; }
+.timeline.compact { height: 12px; margin-top: 0; }
+
+.modal-backdrop.compare-live { background: rgba(2, 8, 14, 0.22); }
+.modal.sun-modal {
+  width: min(720px, 100%);
+  padding-top: 0;
+}
+.modal.sun-modal header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 -16px 12px;
+  padding: 16px 16px 10px;
+  background: #07141e;
+}
+
+.sun-compare {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+}
+.sun-compare-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: start;
+}
+.sun-compare-head .note { margin: 4px 0 0; }
+.sun-compare .chip.on {
+  border-color: var(--celeste-2);
+  color: #04202c;
+  background: linear-gradient(180deg, #7dd3fc, #38bdf8);
+  font-weight: 700;
+}
+.sun-compare-body { display: grid; gap: 10px; margin-top: 12px; }
+.sun-compare-clock { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.sun-compare-clock input[type="range"] {
+  width: 100%;
+  accent-color: var(--celeste);
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.sun-compare-clock-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.sun-compare-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sun-compare-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sun-compare-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  display: inline-block;
+}
+.sun-compare-legend .sombra { background: #64748b; }
+.sun-compare-legend .parcial { background: #f59e0b; }
+.sun-compare-legend .directo { background: #facc15; }
+.sun-compare-legend .noche { background: #312e81; }
+.sun-compare-rows { display: grid; gap: 8px; }
+.modal .sun-compare-row {
+  width: 100%;
+  text-align: left;
+  border-radius: 14px;
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  display: grid;
+  gap: 8px;
+}
+.modal .sun-compare-row.selected {
+  border-color: var(--celeste-2);
+  background: rgba(56, 189, 248, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35);
+}
+.sun-compare-row-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+}
+.sun-compare-row-top strong { font-size: 14px; }
+.sun-compare-row.selected .sun-compare-row-top strong { color: #e0f7ff; }
+.sun-compare-track { position: relative; padding: 3px 1px; }
+.sun-compare-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #f8fafc;
+  box-shadow: 0 0 0 1px rgba(4, 16, 24, 0.55);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
 
 .tourbar {
   position: absolute;
@@ -421,7 +524,12 @@ button { cursor: pointer; }
   .tourbar { bottom: 108px; max-width: calc(100vw - 28px); }
   .modal-backdrop { padding: 8px; align-items: end; }
   .modal { max-height: min(78vh, 720px); border-radius: 18px; padding: 12px; }
+  .modal.sun-modal { width: 100%; max-height: min(84vh, 760px); padding-top: 0; }
+  .modal.sun-modal header { margin: 0 -12px 10px; padding: 12px 12px 8px; }
   .modal h2 { font-size: 22px; }
+  .sun-compare-head { flex-direction: column; }
+  .sun-compare .chip { width: 100%; }
+  .sun-compare-row-top { flex-wrap: wrap; }
   .walk-exit { top: 64px; right: 8px; }
   .toast { top: 64px; max-width: calc(100vw - 24px); text-align: center; }
   .walk-pills { bottom: 128px; left: 8px; right: 8px; }
