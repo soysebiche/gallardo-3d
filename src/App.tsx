@@ -6,7 +6,8 @@ import { ShareModal } from './components/ShareModal'
 import { SunComparePanel, type CompareRowSample } from './components/SunCompare'
 import { COMPARE_DAY_END, COMPARE_DAY_START, COMPARE_DAY_STEP, defaultMatchDate, limaDate, representativeRows, sampleSun, sunsetLabel, statusLabel, type SunStatus } from './lib/sun'
 import { Vector3 } from 'three'
-import { GallardoEngine, type LightPreset } from './three/engine'
+import { GallardoEngine, type LightPreset, type SeatNavHud } from './three/engine'
+import { seatBadgeLabel, walkPillLabel } from './three/seatNav'
 import type { SeatRecord } from './three/world'
 import { trackEvent } from './utils/analytics'
 
@@ -78,6 +79,9 @@ export default function App() {
   const [tourPlaying, setTourPlaying] = useState(false)
   const [tourIndex, setTourIndex] = useState(0)
   const [joy, setJoy] = useState({ x: 0, y: 0 })
+  const [seatNav, setSeatNav] = useState<SeatNavHud | null>(null)
+  const seatNavRef = useRef<SeatNavHud | null>(null)
+  seatNavRef.current = seatNav
 
   const poi = POIS.find((item) => item.id === poiId) ?? POIS[0]
   const sector = SECTORS.find((item) => item.id === sectorId) ?? SECTORS[2]
@@ -108,6 +112,19 @@ export default function App() {
           setReady(true)
         },
         onError: (message) => setLoadError(message),
+        onSeatNav: (hud) => {
+          setSeatNav(hud)
+          if (hud) {
+            setFirstPerson(true)
+            setSeat(hud.mode === 'standing' ? hud.nearest : hud.seat)
+            if (hud.mode === 'standing') {
+              setFila(Math.round(hud.nearest.fila))
+              setAsiento(hud.nearest.asiento)
+              setSectorId(hud.nearest.sectorId)
+              setTribuna(hud.nearest.tribuna === 'Oriente' ? 'Oriente' : hud.nearest.tribuna === 'Popular' ? 'Popular' : 'Occidente')
+            }
+          }
+        },
       },
       date,
       minutes,
@@ -132,7 +149,7 @@ export default function App() {
           engine.enterFirstPerson(restored.eye)
           setFirstPerson(true)
         } else {
-          engine.flyToSeat(restored)
+          engine.flyToSeat(restored, true)
         }
       }
     } else if (shared.firstPerson) {
@@ -175,6 +192,19 @@ export default function App() {
     }, 6500)
     return () => window.clearInterval(id)
   }, [tourOn, tourPlaying, capturing])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code !== 'Space' && event.key !== ' ') return
+      if (seatNavRef.current?.mode !== 'standing') return
+      event.preventDefault()
+      sitHere()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+    // sitHere lee el asiento más cercano desde el motor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     if (!tourOn || capturing) return
@@ -220,6 +250,7 @@ export default function App() {
     engineRef.current?.flyToPoi(next)
     setModal(null)
     setFirstPerson(false)
+    setSeatNav(null)
   }
 
   const currentSeat = () => engineRef.current?.findSeat(sectorId, fila, asiento) ?? null
@@ -244,11 +275,70 @@ export default function App() {
     if (walk) {
       engineRef.current?.enterFirstPerson(next.eye, undefined)
       setFirstPerson(true)
+      setSeatNav(null)
     } else {
-      engineRef.current?.flyToSeat(next)
+      engineRef.current?.flyToSeat(next, true)
       setFirstPerson(false)
     }
     setModal(null)
+  }
+
+  const walkToSeat = () => {
+    const next = currentSeat()
+    if (!next) return
+    trackEvent('walk_to_seat_start', {
+      tribuna: next.tribuna,
+      sector: next.sector,
+      fila: next.fila,
+      asiento: next.asiento,
+    })
+    setSeat(next)
+    setPoiId('')
+    engineRef.current?.highlightSeat(next)
+    refreshSun(next)
+    engineRef.current?.startWalkToSeat(next)
+    setFirstPerson(true)
+    setModal(null)
+  }
+
+  const applySeatSelection = (next: SeatRecord) => {
+    setSeat(next)
+    setSectorId(next.sectorId)
+    setFila(next.fila)
+    setAsiento(next.asiento)
+    setTribuna(next.tribuna === 'Oriente' ? 'Oriente' : next.tribuna === 'Popular' ? 'Popular' : 'Occidente')
+    engineRef.current?.highlightSeat(next)
+    refreshSun(next)
+  }
+
+  const standUp = () => {
+    const current = seatNavRef.current?.seat ?? seat
+    if (!current) return
+    trackEvent('seat_stand_up', {
+      tribuna: current.tribuna,
+      sector: current.sector,
+      fila: current.fila,
+      asiento: current.asiento,
+    })
+    engineRef.current?.standUp()
+  }
+
+  const sitHere = () => {
+    const next = engineRef.current?.sitHere()
+    if (!next) return
+    trackEvent('seat_sit_here', {
+      tribuna: next.tribuna,
+      sector: next.sector,
+      fila: next.fila,
+      asiento: next.asiento,
+    })
+    applySeatSelection(next)
+  }
+
+  const leaveStand = () => {
+    engineRef.current?.exitSeatNav()
+    setSeatNav(null)
+    setFirstPerson(false)
   }
 
   const shareStateFor = useCallback((includeSeat: boolean): ShareState => {
@@ -300,6 +390,7 @@ export default function App() {
     engineRef.current?.teleportFirstPerson(spot.u, spot.v, spot.lookU, spot.lookV, spot.lookY)
     setFirstPerson(true)
     setSeat(null)
+    setSeatNav(null)
     setPoiId('')
     setModal(null)
   }
@@ -384,7 +475,7 @@ export default function App() {
     : poi.blurb
 
   return (
-    <div className={`stage ${capturing ? 'capturing' : ''}`}>
+    <div className={`stage ${capturing ? 'capturing' : ''} ${seatNav ? `seat-nav seat-nav-${seatNav.mode}` : ''}`}>
       <canvas ref={canvasRef} />
 
       <div className="pins">
@@ -431,7 +522,7 @@ export default function App() {
         </div>
       </header>
 
-      {!firstPerson && (
+      {!firstPerson && !seatNav && (
         <aside className={`context glass ${contextOpen ? 'open' : 'collapsed'}`}>
           <button className="context-toggle" onClick={() => setContextOpen((v) => !v)} aria-expanded={contextOpen}>
             <span className="kicker">{seat ? 'Mi butaca' : `${poi.category} · ${poi.n} / ${POIS.length}`}</span>
@@ -450,7 +541,7 @@ export default function App() {
         </aside>
       )}
 
-      {!firstPerson && !tourOn && (
+      {!firstPerson && !tourOn && !seatNav && (
         <div className="bottom-actions">
           <button className="primary" onClick={() => {
             setModal('explora')
@@ -484,7 +575,7 @@ export default function App() {
         </div>
       )}
 
-      {!firstPerson && (
+      {!firstPerson && !seatNav && (
         <div className="hud">
           <div
             className="compass glass"
@@ -533,11 +624,12 @@ export default function App() {
         </div>
       )}
 
-      {firstPerson && (
+      {firstPerson && !seatNav && (
         <>
           <button className="walk-exit glass" onClick={() => {
             engineRef.current?.exitFirstPerson()
             setFirstPerson(false)
+            setSeatNav(null)
             trackEvent('walk_mode_toggle', { enabled: false })
           }}>
             Salir de primera persona
@@ -579,6 +671,62 @@ export default function App() {
             <button onPointerDown={() => engineRef.current?.setJoystick(0, -1)} onPointerUp={() => engineRef.current?.setJoystick(0, 0)}>↓</button>
             <button onPointerDown={() => engineRef.current?.setJoystick(1, 0)} onPointerUp={() => engineRef.current?.setJoystick(0, 0)}>→</button>
           </div>
+        </>
+      )}
+
+      {seatNav?.mode === 'walking' && (
+        <div className="walk-seat-pill glass" role="status">
+          <span>{walkPillLabel(seatNav.seat)}</span>
+          <button onClick={() => engineRef.current?.toggleWalkPause()}>
+            {seatNav.paused ? 'Reanudar' : 'Pausar'}
+          </button>
+          <button onClick={() => engineRef.current?.turnAroundWalk()}>Dar la vuelta</button>
+          <button className="primary" onClick={() => engineRef.current?.skipWalkToSeat()}>Ir al asiento</button>
+        </div>
+      )}
+
+      {(seatNav?.mode === 'seated' || seatNav?.mode === 'standing') && (
+        <>
+          <div className="seat-action-bar glass">
+            <button className={seatNav.mode === 'standing' ? 'on' : ''} onClick={() => {
+              if (seatNav.mode === 'standing') sitHere()
+              else standUp()
+            }}>Levantarme</button>
+            <button onClick={() => engineRef.current?.lookAtPitch()}>Ver campo</button>
+            <button onClick={leaveStand}>Salir de la grada</button>
+          </div>
+          {seatNav.mode === 'standing' && (
+            <>
+              <div className="seat-stand-badge glass">
+                <span>{seatBadgeLabel(seatNav.nearest)}</span>
+                <button className="primary" onClick={sitHere}>Sentarme aquí</button>
+              </div>
+              <div className="dpad seat-dpad glass" aria-label="Moverse en la grada">
+                <span />
+                <button
+                  onPointerDown={() => engineRef.current?.setJoystick(0, 1)}
+                  onPointerUp={() => engineRef.current?.setJoystick(0, 0)}
+                  onPointerLeave={() => engineRef.current?.setJoystick(0, 0)}
+                >↑</button>
+                <span />
+                <button
+                  onPointerDown={() => engineRef.current?.setJoystick(-1, 0)}
+                  onPointerUp={() => engineRef.current?.setJoystick(0, 0)}
+                  onPointerLeave={() => engineRef.current?.setJoystick(0, 0)}
+                >←</button>
+                <button
+                  onPointerDown={() => engineRef.current?.setJoystick(0, -1)}
+                  onPointerUp={() => engineRef.current?.setJoystick(0, 0)}
+                  onPointerLeave={() => engineRef.current?.setJoystick(0, 0)}
+                >↓</button>
+                <button
+                  onPointerDown={() => engineRef.current?.setJoystick(1, 0)}
+                  onPointerUp={() => engineRef.current?.setJoystick(0, 0)}
+                  onPointerLeave={() => engineRef.current?.setJoystick(0, 0)}
+                >→</button>
+              </div>
+            </>
+          )}
         </>
       )}
 
@@ -690,6 +838,7 @@ export default function App() {
                     <p className="estimate-badge">Filas y asientos estimados · pendiente de calibrar con el mapa en vivo de Joinnus</p>
                     <p className="note">Estado de sol ahora: {statusLabel(engineRef.current?.sunStatusAt(currentSeat()?.eye ?? fallbackPoint(), date, minutes) ?? 'directo')}</p>
                     <button className="primary" onClick={() => viewSeat(false)}>Ver desde aquí</button>
+                    <button onClick={walkToSeat}>Caminar hasta mi butaca</button>
                     <button onClick={() => viewSeat(true)}>Caminar desde aquí</button>
                     <button onClick={openSun}>¿Me da el sol?</button>
                   </div>

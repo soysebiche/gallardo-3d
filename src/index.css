@@ -494,9 +494,70 @@ button { cursor: pointer; }
 .stage.capturing .walk-pills,
 .stage.capturing .joystick,
 .stage.capturing .dpad,
+.stage.capturing .walk-seat-pill,
+.stage.capturing .seat-action-bar,
+.stage.capturing .seat-stand-badge,
 .stage.capturing .modal-backdrop,
 .stage.capturing .loader {
   display: none !important;
+}
+
+.walk-seat-pill,
+.seat-action-bar,
+.seat-stand-badge {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 999px;
+  max-width: min(760px, calc(100vw - 24px));
+}
+.walk-seat-pill {
+  top: 78px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.walk-seat-pill span,
+.seat-stand-badge span {
+  font-size: 13px;
+  color: var(--ink);
+  padding: 0 6px;
+  white-space: nowrap;
+}
+.walk-seat-pill button,
+.seat-action-bar button,
+.seat-stand-badge button {
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  padding: 7px 12px;
+  color: #f4fbff;
+  white-space: nowrap;
+}
+.walk-seat-pill button.primary,
+.seat-stand-badge button.primary,
+.seat-action-bar button.on {
+  background: linear-gradient(180deg, #38bdf8, #00a8e8);
+  color: #04202c;
+  font-weight: 700;
+}
+.seat-action-bar {
+  bottom: max(16px, env(safe-area-inset-bottom));
+}
+.seat-stand-badge {
+  bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+}
+.dpad.seat-dpad {
+  display: grid;
+  right: 14px;
+  bottom: calc(154px + env(safe-area-inset-bottom, 0px));
+}
+.stage.seat-nav .attrib {
+  display: none;
 }
 
 .joystick {
@@ -632,6 +693,41 @@ button { cursor: pointer; }
   .walk-exit { top: 64px; right: 8px; }
   .toast { top: 64px; max-width: calc(100vw - 24px); text-align: center; }
   .walk-pills { bottom: 128px; left: 8px; right: 8px; }
+  .walk-seat-pill {
+    top: 138px;
+    left: 8px;
+    right: 8px;
+    transform: none;
+    max-width: none;
+    border-radius: 18px;
+  }
+  .walk-seat-pill span { white-space: normal; text-align: center; width: 100%; }
+  .seat-action-bar {
+    left: 8px;
+    right: 8px;
+    transform: none;
+    max-width: none;
+    justify-content: center;
+    flex-wrap: wrap;
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .seat-action-bar button { padding: 8px 10px; font-size: 12px; }
+  .seat-stand-badge {
+    left: 8px;
+    right: 8px;
+    transform: none;
+    max-width: none;
+    justify-content: space-between;
+    border-radius: 16px;
+    bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+  }
+  .seat-stand-badge span { white-space: normal; font-size: 12px; }
+  .dpad.seat-dpad {
+    display: grid;
+    left: 8px;
+    right: auto;
+    bottom: calc(168px + env(safe-area-inset-bottom, 0px));
+  }
   .joystick { left: 10px; bottom: 18px; width: 96px; height: 96px; }
   .joystick span { width: 40px; height: 40px; left: 28px; top: 28px; }
   .dpad { display: grid; right: 8px; bottom: 18px; }
