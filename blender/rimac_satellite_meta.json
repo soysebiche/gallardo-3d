@@ -1,0 +1,35 @@
+{
+  "file": "rimac_satellite_2k.jpg",
+  "source": "Esri World Imagery (server.arcgisonline.com ArcGIS World_Imagery MapServer), zoom 19 tiles, stitched + resampled",
+  "attribution": "Esri, Maxar, Earthstar Geographics, and the GIS User Community",
+  "projection": "local tangent plane, true north-up; image top = north (-Z), right = east (+X)",
+  "pixelSize": [
+    2048,
+    2048
+  ],
+  "widthMeters": 720.0,
+  "heightMeters": 720.0,
+  "metersPerPixel": 0.3515625,
+  "centerLat": -12.037951,
+  "centerLon": -77.045184,
+  "boundsWorldX": [
+    -360.0,
+    360.0
+  ],
+  "boundsWorldZ": [
+    -360.0,
+    360.0
+  ],
+  "worldFrame": "app world frame of src/three/frame.ts: +X = East, -Z = North, +Z = South, origin = pitch centre",
+  "uvMapping": "u = (x - minX) / widthMeters ; v = 1 - (z - minZ) / heightMeters  (flipY=true default)",
+  "threePlacement": {
+    "geometry": "PlaneGeometry(widthMeters, heightMeters) rotated -90deg about X (or laid flat), placed at y slightly below 0",
+    "note": "With PlaneGeometry + rotation.x = -PI/2, plane local +X -> world +X and plane local +Y -> world -Z, so default UVs already map north to the image top."
+  },
+  "metresPerDegree": {
+    "lat": 110622.58992752375,
+    "lon": 108887.39304339357
+  },
+  "jpegQuality": "ffmpeg -q:v 10 (mjpeg, 4:2:0); libjpeg quality 86-88 produced ~1.5 MB on this detailed urban imagery, above the 400-700 KB web budget",
+  "bytes": 652209
+}

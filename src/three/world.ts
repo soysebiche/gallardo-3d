@@ -39,6 +39,8 @@ export interface WorldHandles {
   water: THREE.Mesh
   waterUniforms: { uTime: { value: number } }
   floodPositions: THREE.Vector3[]
+  floodLamps: THREE.MeshStandardMaterial[]
+  satelliteAnisotropy: (value: number) => void
   highlight: THREE.Mesh
   crowd: THREE.Group
   flags: THREE.Mesh[]
@@ -577,8 +579,12 @@ function ribbon(
   root.add(mesh)
 }
 
-function buildSurroundings(root: THREE.Group): { water: THREE.Mesh; uniforms: { uTime: { value: number } } } {
-  buildUrbanContext(root)
+function buildSurroundings(root: THREE.Group): {
+  water: THREE.Mesh
+  uniforms: { uTime: { value: number } }
+  satelliteAnisotropy: (value: number) => void
+} {
+  const satellite = buildUrbanContext(root)
 
   const riverShape = new THREE.Shape()
   geometry.rioWater.forEach((p, i) => {
@@ -638,41 +644,39 @@ function buildSurroundings(root: THREE.Group): { water: THREE.Mesh; uniforms: { 
   const water = new THREE.Mesh(new THREE.ShapeGeometry(riverShape), waterMat)
   water.rotation.x = -Math.PI / 2
   water.position.y = -18.46
+  water.renderOrder = 1
   root.add(water)
 
-  const asphalt = applyPbr(asphaltMaps(), { roughness: 0.9, bumpScale: 0.05 })
-  geometry.lineaAmarilla.forEach((way) => ribbon(way.pts, way.bridge ? 12 : 13, way.bridge ? 4.2 : 0.06, asphalt, root))
-  geometry.moralesDuarez.forEach((way) => ribbon(way.pts, 8, 0.04, asphalt, root))
+  const canyonFill = new THREE.Mesh(
+    new THREE.PlaneGeometry(480, 260),
+    new THREE.MeshStandardMaterial({
+      color: 0x24362e,
+      roughness: 0.22,
+      metalness: 0.08,
+      envMapIntensity: 0.9,
+    }),
+  )
+  canyonFill.rotation.x = -Math.PI / 2
+  canyonFill.position.set(-30, -18.38, 118)
+  canyonFill.name = 'Canyon_River_Fill'
+  canyonFill.receiveShadow = true
+  root.add(canyonFill)
 
-  return { water, uniforms }
+  const asphalt = applyPbr(asphaltMaps(), { roughness: 0.9, bumpScale: 0.05 })
+  geometry.lineaAmarilla.forEach((way) => {
+    if (way.bridge) ribbon(way.pts, 12, 4.2, asphalt, root)
+  })
+
+  return { water, uniforms, satelliteAnisotropy: satellite.setAnisotropy }
 }
 
-function buildFloodTowers(root: THREE.Group): THREE.Vector3[] {
-  const positions: THREE.Vector3[] = []
-  const corners: Array<[number, number]> = [
-    [-62, -62],
-    [62, -62],
-    [-62, 62],
-    [62, 62],
+function floodlightHeads(): THREE.Vector3[] {
+  return [
+    new THREE.Vector3(-83.971, 37.6, 23.926),
+    new THREE.Vector3(18.617, 37.6, 83.196),
+    new THREE.Vector3(-16.363, 37.6, -91.12),
+    new THREE.Vector3(86.89, 37.6, -34.914),
   ]
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0xdbe4ea, metalness: 0.45, roughness: 0.32 })
-  corners.forEach(([u, v]) => {
-    const base = pitchToWorld(u, v, 0)
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.85, 28, 8), poleMat)
-    pole.position.set(base.x, 14, base.z)
-    pole.castShadow = true
-    root.add(pole)
-    const head = new THREE.Mesh(
-      new THREE.BoxGeometry(4.2, 1.6, 1.2),
-      new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xfff4cc, emissiveIntensity: 0 }),
-    )
-    head.position.copy(pitchToWorld(u * 0.92, v * 0.92, 28.2))
-    head.lookAt(0, 0, 0)
-    head.name = 'flood-head'
-    root.add(head)
-    positions.push(head.position.clone())
-  })
-  return positions
 }
 
 export function buildWorld(): WorldHandles {
@@ -687,7 +691,7 @@ export function buildWorld(): WorldHandles {
   const { seats, mesh, highlight } = buildSeats(root)
   const { crowd, flags } = buildCrowd(root, seats)
   const surroundings = buildSurroundings(root)
-  const floodPositions = buildFloodTowers(root)
+  const floodPositions = floodlightHeads()
 
   const handles: WorldHandles = {
     root,
@@ -697,6 +701,8 @@ export function buildWorld(): WorldHandles {
     water: surroundings.water,
     waterUniforms: surroundings.uniforms,
     floodPositions,
+    floodLamps: [],
+    satelliteAnisotropy: surroundings.satelliteAnisotropy,
     highlight,
     crowd,
     flags,
@@ -709,10 +715,18 @@ export function buildWorld(): WorldHandles {
       model.traverse((obj) => {
         if (!(obj instanceof THREE.Mesh)) return
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
+        if (obj.name === 'Rio_Rimac_Bed' || mats.some((material) => material.name === 'Rio_Bed_Stone')) {
+          obj.material = new THREE.MeshStandardMaterial({
+            color: 0x24362e,
+            roughness: 0.28,
+            metalness: 0.06,
+          })
+          obj.visible = true
+          return
+        }
         if (!mats.some((material) => material.name === 'Rio_Water')) return
         obj.material = surroundings.water.material
         obj.visible = true
-        obj.position.y -= 0.22
         obj.renderOrder = 2
       })
     },

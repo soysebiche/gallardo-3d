@@ -549,6 +549,10 @@ const CONCRETE_MESHES = new Set([
   'CabeceraSur_CornerWalls',
   'CabeceraSur_SignFrame',
   'Occidente_Parapet_Rails',
+  'Occidente_Facade_Detail_V3',
+  'Occidente_Roof_Fascia_V3',
+  'Occidente_Window_Mullions_V3',
+  'Stand_Aisle_Rails_V3',
 ])
 
 const SEAT_MESHES = new Set([
@@ -677,9 +681,34 @@ function upgradeOne(mesh: THREE.Mesh, material: THREE.Material): THREE.Material 
       metalness: 0,
       envMapIntensity: 0.45,
       bumpScale: 0.22,
-      vertexColors: Boolean(mesh.geometry.getAttribute('color')),
+      vertexColors: true,
       color: new THREE.Color('#ffffff'),
     })
+    return material
+  }
+
+  if (
+    meshName.startsWith('Occidente_Facade_Text_') ||
+    meshName === 'Occidente_Facade_SignBoards_V3' ||
+    matName === 'Facade_Sign_Celeste'
+  ) {
+    material.roughness = 0.42
+    material.metalness = 0.04
+    material.envMapIntensity = 0.55
+    material.polygonOffset = true
+    material.polygonOffsetFactor = -1
+    material.polygonOffsetUnits = -1
+    material.needsUpdate = true
+    return material
+  }
+
+  if (matName === 'Floodlight_LED_Lamp') {
+    material.emissive = new THREE.Color('#fff4cc')
+    material.emissiveIntensity = 0
+    material.roughness = 0.2
+    material.metalness = 0.05
+    material.envMapIntensity = 0.4
+    material.needsUpdate = true
     return material
   }
 
@@ -747,7 +776,9 @@ export function upgradeStadiumMaterials(root: THREE.Object3D): void {
       return
     }
     const mats = materialsOf(obj)
-    ensureWorldBoxUVs(obj, SEAT_MESHES.has(obj.name) ? 0.55 : obj.name.includes('Roof') ? 2.4 : 3.6)
+    if (!obj.name.startsWith('Occidente_Facade_Text_') && obj.name !== 'Occidente_Facade_SignBoards_V3') {
+      ensureWorldBoxUVs(obj, SEAT_MESHES.has(obj.name) ? 0.55 : obj.name.includes('Roof') ? 2.4 : 3.6)
+    }
     const next = mats.map((material) => upgradeOne(obj, material))
     obj.material = Array.isArray(obj.material) ? next : next[0]
   })

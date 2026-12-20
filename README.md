@@ -2,7 +2,7 @@
 
 Maqueta 3D interactiva del estadio de Sporting Cristal en Lima. La interfaz está en español y replica el flujo de exploración, butaca y sol/sombra.
 
-Versión 2.1: el mismo `gallardo_v2.glb` con UVs, texturas PBR procedurales, IBL de cielo, niebla de Lima y entorno urbano del Rímac.
+Versión 3.0: `gallardo_v3.glb` cuantizado, ortofoto satelital Esri del Rímac, 305 huellas OSM extruidas y las mejoras PBR de v2.1.
 
 ## Desarrollo
 
@@ -72,3 +72,10 @@ Novedades v2.1:
 - UVs por proyección de caja en mundo y texturas PBR procedurales sobre el GLB
 - Cielo físico con mapa de entorno PMREM, sombras suaves y niebla exponencial de Lima
 - Río Rímac con reflejo, barranco texturizado, barrio urbano, árboles y autos instanciados en el estacionamiento
+
+Novedades v3.0:
+
+- Casco v3 con fachada Occidente, letreros legibles, barandas y 4 torres de iluminación
+- Terreno satelital 720×720 m con recorte del barranco y del cauce del Rímac
+- 305 edificios reales de OpenStreetMap alineados 1:1 con la ortofoto
+- Atribución: Satélite: Esri World Imagery · Edificios: © OpenStreetMap contributors

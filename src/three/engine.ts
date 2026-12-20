@@ -119,7 +119,7 @@ export class GallardoEngine {
     this.controls.dampingFactor = 0.06
     this.controls.maxPolarAngle = Math.PI * 0.49
     this.controls.minDistance = 8
-    this.controls.maxDistance = 420
+    this.controls.maxDistance = 560
     this.controls.enablePan = true
     this.controls.screenSpacePanning = true
     this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }
@@ -129,6 +129,7 @@ export class GallardoEngine {
     this.world = buildWorld()
     this.seats = this.world.seats
     this.scene.add(this.world.root)
+    this.world.satelliteAnisotropy(this.renderer.capabilities.getMaxAnisotropy())
     this.onProgress?.(0.04)
     void this.loadModel()
 
@@ -455,6 +456,7 @@ export class GallardoEngine {
       this.world.occluders.push(...model.occluders)
       this.world.interiorBlockers.push(...model.interiorBlockers)
       this.world.scoreboard = model.scoreboard
+      this.world.floodLamps = model.floodLamps
       this.modelReady = true
       this.syncScoreboardGlow(this.preset === 'noche')
       this.onProgress?.(1)
@@ -687,11 +689,8 @@ export class GallardoEngine {
     this.world.ledBoards.forEach((board) => {
       board.material.emissiveIntensity = 0.28 + this.nightMix * 1.15
     })
-    this.world.root.traverse((obj) => {
-      if (obj.name === 'flood-head' && obj instanceof THREE.Mesh) {
-        const mat = obj.material
-        if (mat instanceof THREE.MeshStandardMaterial) mat.emissiveIntensity = this.nightMix * 2.4
-      }
+    this.world.floodLamps.forEach((lamp) => {
+      lamp.emissiveIntensity = this.nightMix * 3.6
     })
     this.world.waterUniforms.uTime.value += dt
     this.ledClock += dt
