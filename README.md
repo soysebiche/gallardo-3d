@@ -2,6 +2,8 @@
 
 Maqueta 3D interactiva del estadio de Sporting Cristal en Lima. La interfaz está en español y replica el flujo de exploración, butaca y sol/sombra.
 
+Versión 1.1: tres tribunas habilitadas, cabecera Sur cerrada hacia el Rímac, techo curvo de Occidente y entorno calibrado con fotos del estadio.
+
 ## Desarrollo
 
 ```bash
@@ -32,7 +34,11 @@ Verificado con OpenStreetMap y fuentes del blueprint:
 
 Aproximado:
 
-- Alturas de tribunas, techo de Occidente, interiores, butacas y numeración de filas/asientos
-- Popular Sur se muestra cerrada junto al río
+- Alturas de tribunas, interiores, butacas y numeración de filas/asientos
 - El modo Noche usa torres estilizadas: el Gallardo no tiene iluminación artificial permanente documentada
-- La asignación Occidente = lateral oeste con techo se infiere por orientación y uso habitual; conviene contrastarla con fotos de partido
+
+Calibrado en v1.1 con fotos aéreas, satélite y vistas de tribuna:
+
+- Solo tres tribunas operativas: Occidente, Oriente y Popular Norte
+- Cabecera Sur cerrada: talud celeste, letrero del estadio y banderola CRISTAL
+- Techo blanco curvo de Occidente, escaleras amarillas de Oriente y arcos amarillos del Puente del Ejército

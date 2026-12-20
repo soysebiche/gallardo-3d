@@ -64,7 +64,7 @@ export default function App() {
 
   const poi = POIS.find((item) => item.id === poiId) ?? POIS[0]
   const sector = SECTORS.find((item) => item.id === sectorId) ?? SECTORS[2]
-  const sectorsForTribuna = SECTORS.filter((item) => item.tribuna === tribuna)
+  const sectorsForTribuna = SECTORS.filter((item) => item.tribuna === tribuna && !item.closed)
   const filteredPois = POIS.filter((item) => tab === 'Todo' || item.category === tab)
 
   useEffect(() => {
@@ -403,7 +403,7 @@ export default function App() {
                 <header>
                   <div>
                     <h2>Elige tu butaca</h2>
-                    <p className="note">Numeración orientativa. Sectores según Joinnus; filas y asientos son una maqueta.</p>
+                    <p className="note">Solo Occidente, Oriente y Popular. La cabecera Sur no está habilitada: da al Río Rímac.</p>
                   </div>
                   <button className="close" onClick={() => setModal(null)}>×</button>
                 </header>
@@ -514,7 +514,7 @@ function mapRect(u0: number, v0: number, u1: number, v1: number): string {
 }
 
 function SeatMap({ sectorId, onPick }: { sectorId: string; onPick: (id: string) => void }) {
-  const sectors: Array<{ id: string; d: string; fill: string; label: string; lu: number; lv: number }> = [
+  const sectors: Array<{ id: string; d: string; fill: string; label: string; lu: number; lv: number; closed?: boolean }> = [
     { id: 'palco-platino', d: mapRect(-28, -58, 28, -53), fill: '#f8fafc', label: 'Palco', lu: 0, lv: -55.5 },
     { id: 'occidente-vip', d: mapRect(-24, -53, 24, -48), fill: '#e0f2fe', label: 'VIP', lu: 0, lv: -50.5 },
     { id: 'occidente-a', d: mapRect(17, -48, 34, -40), fill: '#38bdf8', label: 'A', lu: 25, lv: -44 },
@@ -526,7 +526,7 @@ function SeatMap({ sectorId, onPick }: { sectorId: string; onPick: (id: string) 
     { id: 'oriente-1955', d: mapRect(-30, 40, 30, 50), fill: '#38bdf8', label: '1955', lu: 0, lv: 45 },
     { id: 'oriente-lateral', d: mapRect(-52, 40, -30, 50) + ' ' + mapRect(30, 40, 52, 50), fill: '#7dd3fc', label: 'Lat', lu: 41, lv: 45 },
     { id: 'popular-norte', d: mapRect(56, -32, 70, 32), fill: '#67e8f9', label: 'Norte', lu: 63, lv: 0 },
-    { id: 'popular-sur', d: mapRect(-66, -28, -56, 28), fill: '#64748b', label: 'Sur', lu: -61, lv: 0 },
+    { id: 'cabecera-sur', d: mapRect(-68, -30, -56, 30), fill: '#7dd3ea', label: '', lu: -62, lv: 0, closed: true },
   ]
   const pitch = [mapPoint(-53.8, -36.4), mapPoint(53.8, -36.4), mapPoint(53.8, 36.4), mapPoint(-53.8, 36.4)]
   const pitchPath = pitch.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ') + ' Z'
@@ -543,19 +543,25 @@ function SeatMap({ sectorId, onPick }: { sectorId: string; onPick: (id: string) 
             <path
               d={item.d}
               fill={item.fill}
-              className={`sector ${sectorId === item.id ? 'active' : ''}`}
-              onClick={() => onPick(item.id)}
+              className={`sector ${sectorId === item.id ? 'active' : ''} ${item.closed ? 'closed' : ''}`}
+              onClick={() => { if (!item.closed) onPick(item.id) }}
             />
             {item.label && (
               <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" fill="#04202c" fontSize="8" pointerEvents="none">
                 {item.label}
               </text>
             )}
+            {item.closed && (
+              <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" fill="#04202c" fontSize="6.2" pointerEvents="none">
+                Sur cerrada
+              </text>
+            )}
           </g>
         )
       })}
       <text x="150" y="18" textAnchor="middle" fill="#fecaca" fontSize="12">N</text>
-      <text x="16" y="288" fill="#cbd5e1" fontSize="10">Pulsa una grada para elegir sector</text>
+      <text x="16" y="276" fill="#cbd5e1" fontSize="9">Pulsa una grada para elegir sector</text>
+      <text x="16" y="290" fill="#7dd3ea" fontSize="8">Cabecera Sur · No habilitada (Río Rímac)</text>
     </svg>
   )
 }

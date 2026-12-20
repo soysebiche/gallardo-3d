@@ -173,6 +173,8 @@ button { cursor: pointer; }
 .seat-map { width: 100%; background: rgba(255,255,255,0.03); border-radius: 16px; }
 .seat-map .sector { cursor: pointer; stroke: rgba(255,255,255,0.35); stroke-width: 0.6; }
 .seat-map .sector:hover, .seat-map .sector.active { stroke: #fff; stroke-width: 1.4; }
+.seat-map .sector.closed { cursor: default; stroke: rgba(125, 211, 234, 0.7); }
+.seat-map .sector.closed:hover { stroke: rgba(125, 211, 234, 0.7); stroke-width: 0.6; }
 .fields { display: grid; gap: 8px; }
 .fields label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .fields select, .fields input, .sun-fields input {
