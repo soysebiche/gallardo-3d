@@ -501,7 +501,10 @@ button { cursor: pointer; }
 .stage.capturing .loader,
 .stage.capturing .goles-dock,
 .stage.capturing .goles-flash,
-.stage.capturing .goles-float {
+.stage.capturing .goles-float,
+.stage.capturing .tribute-card,
+.stage.capturing .tribute-chip,
+.stage.capturing .tribute-float {
   display: none !important;
 }
 
@@ -587,6 +590,94 @@ button { cursor: pointer; }
 .stage.goles-open .attrib,
 .stage.goles-open .pins,
 .stage.goles-open .compass { display: none; }
+
+.tribute-chip {
+  border-color: rgba(240, 215, 138, 0.55) !important;
+  color: #f8e7b0 !important;
+  background: rgba(0, 168, 232, 0.16) !important;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.explore-tribute { margin: 4px 0 2px; }
+.tribute-float { display: none; }
+.tribute-card {
+  position: absolute;
+  left: 14px;
+  bottom: 78px;
+  z-index: 7;
+  width: min(440px, calc(100vw - 120px));
+  padding: 12px 14px;
+  border-radius: 18px;
+  display: grid;
+  gap: 8px;
+  background: rgba(5, 16, 26, 0.78);
+}
+.tribute-card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: start;
+}
+.tribute-card-head strong { display: block; font-size: 15px; letter-spacing: 0.02em; }
+.tribute-card-head p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.tribute-close {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  flex: none;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+}
+.tribute-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tribute-stats span {
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 11px;
+  background: rgba(56, 189, 248, 0.16);
+  color: #e0f7ff;
+}
+.tribute-years {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tribute-years button,
+.tribute-actions button {
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  padding: 7px 10px;
+  color: #f4fbff;
+  font-size: 12px;
+}
+.tribute-years button.active,
+.tribute-actions button.primary,
+.tribute-actions button.on {
+  background: linear-gradient(180deg, #38bdf8, #00a8e8);
+  color: #04202c;
+  font-weight: 700;
+}
+.tribute-milestone { display: grid; gap: 4px; }
+.tribute-milestone b { font-size: 13px; }
+.tribute-milestone p { margin: 0; color: var(--muted); font-size: 13px; }
+.tribute-note { margin: 0; color: #fde68a; font-size: 11px; }
+.tribute-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  position: sticky;
+  bottom: 0;
+  padding-top: 4px;
+  background: linear-gradient(180deg, rgba(5, 16, 26, 0), rgba(5, 16, 26, 0.92) 28%);
+}
+.stage.tribute-open .attrib,
+.stage.tribute-open .pins,
+.stage.tribute-open .compass { display: none; }
 
 .walk-seat-pill,
 .seat-action-bar,
@@ -770,6 +861,30 @@ button { cursor: pointer; }
     overflow: auto;
     padding: 10px 12px;
   }
+  .tribute-chip-bar { display: none; }
+  .tribute-float {
+    display: inline-flex;
+    position: absolute;
+    top: 138px;
+    left: 8px;
+    z-index: 6;
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+  .tribute-card {
+    left: 8px;
+    right: 8px;
+    width: auto;
+    top: auto;
+    bottom: 8px;
+    max-height: min(40vh, 312px);
+    overflow: auto;
+    padding: 8px 10px 10px;
+    gap: 6px;
+  }
+  .tribute-card-head strong { font-size: 13px; }
+  .tribute-note { font-size: 10px; }
+  .stage.tribute-open .hud { bottom: auto; top: 138px; }
   .goles-float { top: 64px; left: 8px; }
   .goles-flash { top: 58%; }
   .stage.goles-open .hud { bottom: 86px; }
@@ -837,4 +952,7 @@ button { cursor: pointer; }
   .context { bottom: 96px; }
   .goles-dock { top: 126px; bottom: auto; }
   .stage.goles-open .bottom-actions { right: 52px; }
+  .tribute-card { max-height: min(42vh, 328px); }
+  .tribute-float { top: 142px; }
+  .stage.tribute-open .hud { top: 142px; }
 }
