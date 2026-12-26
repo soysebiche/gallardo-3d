@@ -5,7 +5,17 @@ import { limaDate, sampleSun, type SunStatus } from '../lib/sun'
 import { createAtmosphere, type AtmosphereHandles } from './environment'
 import { HALF_L, HALF_W, pitchToWorld, worldToPitch, yawFromPitch } from './frame'
 import { GoalReplay, type GoalReplayHud } from './goalReplay'
+import { LiveMatch, type LiveMatchHud } from './liveMatch'
 import { MEMORIAL_U, MEMORIAL_V, MEMORIAL_WALK_RADIUS } from './memorial'
+import {
+  PITCH_EYE,
+  PitchPlay,
+  pitchSpawnPose,
+  pitchWalkBounds,
+  type PitchGoalEnd,
+  type PitchKickArea,
+  type PitchPlayHud,
+} from './pitchPlay'
 import { loadStadiumModel } from './model'
 import { ReceptionShow, receptionCameraPose, type ReceptionCamera } from './reception'
 import { ledSponsorTexture, receptionScoreboardTexture } from './textures'
@@ -25,6 +35,7 @@ import { buildWorld, type SeatRecord, type WorldHandles } from './world'
 export type LightPreset = 'dia' | 'tarde' | 'atardecer' | 'noche'
 export type ViewMode = '3d' | '2d'
 export type { ReceptionCamera }
+export type { LiveMatchHud, PitchPlayHud, PitchGoalEnd, PitchKickArea }
 
 export interface CameraPose {
   position: THREE.Vector3
@@ -67,6 +78,10 @@ export interface GallardoEngineOptions {
   onPins: (pins: Array<{ id: string; x: number; y: number; visible: boolean }>) => void
   onSeatNav?: (hud: SeatNavHud | null) => void
   onGoalReplay?: (hud: GoalReplayHud) => void
+  onPitchPlay?: (hud: PitchPlayHud) => void
+  onPitchKick?: (area: PitchKickArea) => void
+  onPitchGoal?: (end: PitchGoalEnd, goals: number) => void
+  onLiveMatch?: (hud: LiveMatchHud) => void
   onMemorialClick?: () => void
   onProgress?: (ratio: number) => void
   onReady?: () => void
@@ -140,8 +155,20 @@ export class GallardoEngine {
   private cinematic = false
   private afterRender: (() => void) | null = null
   private goalReplay: GoalReplay
+  private pitchPlay: PitchPlay
+  private liveMatch: LiveMatch
+  private pitchMode = false
+  private pitchSnapshot: ViewSnapshot | null = null
+  private pitchSeat: SeatRecord | null = null
+  private pitchSeatMode: SeatNavMode | null = null
+  private pitchBob = 0
+  private kickHeld = false
+  private lastPitchU = 0
+  private lastPitchV = 0
   private onSeatNav?: GallardoEngineOptions['onSeatNav']
   private onGoalReplay?: GallardoEngineOptions['onGoalReplay']
+  private onPitchPlay?: GallardoEngineOptions['onPitchPlay']
+  private onLiveMatch?: GallardoEngineOptions['onLiveMatch']
   private onMemorialClick?: GallardoEngineOptions['onMemorialClick']
   private memorialHover = false
   private orbitPick = { x: 0, y: 0, active: false }
@@ -178,6 +205,8 @@ export class GallardoEngine {
     this.onError = options.onError
     this.onSeatNav = options.onSeatNav
     this.onGoalReplay = options.onGoalReplay
+    this.onPitchPlay = options.onPitchPlay
+    this.onLiveMatch = options.onLiveMatch
     this.onMemorialClick = options.onMemorialClick
     this.dateIso = dateIso
     this.minutes = minutes
@@ -217,6 +246,14 @@ export class GallardoEngine {
     this.scene.add(this.world.root)
     this.goalReplay = new GoalReplay((hud) => this.onGoalReplay?.(hud))
     this.scene.add(this.goalReplay.root)
+    this.pitchPlay = new PitchPlay({
+      onHud: (hud) => this.onPitchPlay?.(hud),
+      onKick: (area) => options.onPitchKick?.(area),
+      onGoal: (end, goals) => options.onPitchGoal?.(end, goals),
+    })
+    this.scene.add(this.pitchPlay.root)
+    this.liveMatch = new LiveMatch((hud) => this.onLiveMatch?.(hud))
+    this.scene.add(this.liveMatch.root)
     this.reception = new ReceptionShow(this.seats, this.mobile)
     this.scene.add(this.reception.root)
     this.world.satelliteAnisotropy(this.renderer.capabilities.getMaxAnisotropy())
@@ -260,6 +297,8 @@ export class GallardoEngine {
     this.controls.dispose()
     this.atmosphere.dispose()
     this.goalReplay.dispose()
+    this.pitchPlay.dispose()
+    this.liveMatch.dispose()
     this.reception.dispose()
     this.receptionBoardMap?.dispose()
     this.world.memorial.dispose()
@@ -283,12 +322,15 @@ export class GallardoEngine {
   }
 
   openGoalReplay(index = 1): void {
+    if (this.pitchMode) this.exitPitchMode()
     if (this.mode === '2d') this.setViewMode('3d')
     this.goalReplay.open(index)
+    this.syncLiveMatchVisibility()
   }
 
   closeGoalReplay(): void {
     this.goalReplay.close()
+    this.syncLiveMatchVisibility()
   }
 
   isGoalReplayOpen(): boolean {
@@ -313,8 +355,10 @@ export class GallardoEngine {
 
   openTributeView(): void {
     if (!this.tributeOpen) this.tributeSnapshot = this.snapshotView()
+    if (this.pitchMode) this.exitPitchMode()
     if (this.seatNavMode) this.exitSeatNav()
     this.exitFirstPerson()
+    this.syncLiveMatchVisibility()
     if (this.mode === '2d') this.setViewMode('3d')
     this.tributeOpen = true
     const pose = this.world.memorial.heroPose(this.canvas.clientWidth < 760)
@@ -327,12 +371,14 @@ export class GallardoEngine {
     const snapshot = this.tributeSnapshot
     this.tributeSnapshot = null
     if (snapshot) this.restoreView(snapshot)
+    this.syncLiveMatchVisibility()
   }
 
   dismissTribute(): void {
     this.tributeOpen = false
     this.tributeSnapshot = null
     this.world.memorial.setTributeLights(false)
+    this.syncLiveMatchVisibility()
   }
 
   setTributeLights(active: boolean): void {
@@ -356,8 +402,10 @@ export class GallardoEngine {
     if (this.receptionOpen) return
     if (this.tributeOpen) this.dismissTribute()
     if (this.goalReplay.isVisible()) this.goalReplay.close()
+    if (this.pitchMode) this.exitPitchMode()
     if (this.seatNavMode) this.exitSeatNav()
     this.exitFirstPerson()
+    this.syncLiveMatchVisibility()
     if (this.mode === '2d') this.setViewMode('3d')
     this.receptionSnapshot = this.snapshotView()
     this.receptionCrowdWasOn = this.world.crowd.visible
@@ -380,6 +428,7 @@ export class GallardoEngine {
     const snapshot = this.receptionSnapshot
     this.receptionSnapshot = null
     if (snapshot) this.restoreView(snapshot)
+    this.syncLiveMatchVisibility()
   }
 
   isReceptionOpen(): boolean {
@@ -407,6 +456,115 @@ export class GallardoEngine {
   setJoystick(x: number, y: number): void {
     this.joystick.x = x
     this.joystick.y = y
+  }
+
+  enterPitchMode(penalty = false): void {
+    if (this.pitchMode) {
+      if (penalty) this.goPitchPenalty()
+      return
+    }
+    if (this.tributeOpen) this.dismissTribute()
+    if (this.receptionOpen) this.closeReception()
+    if (this.goalReplay.isVisible()) this.goalReplay.close()
+    this.pitchSnapshot = this.snapshotView()
+    this.pitchSeat = this.seatNavSeat
+    this.pitchSeatMode = this.seatNavMode
+    if (this.seatNavMode) this.clearSeatNav(true)
+    if (this.mode === '2d') this.setViewMode('3d')
+    this.pitchMode = true
+    this.pitchBob = 0
+    this.kickHeld = false
+    this.pitchPlay.open(penalty)
+    this.placePitchCamera(penalty)
+    this.syncLiveMatchVisibility()
+  }
+
+  exitPitchMode(): void {
+    if (!this.pitchMode) return
+    this.pitchMode = false
+    this.kickHeld = false
+    this.pitchPlay.close()
+    this.joystick.x = 0
+    this.joystick.y = 0
+    const snapshot = this.pitchSnapshot
+    const seat = this.pitchSeat
+    const seatMode = this.pitchSeatMode
+    this.pitchSnapshot = null
+    this.pitchSeat = null
+    this.pitchSeatMode = null
+    if (seat && (seatMode === 'seated' || seatMode === 'standing')) {
+      this.enterSeated(seat)
+      if (seatMode === 'standing') this.standUp()
+      this.syncLiveMatchVisibility()
+      return
+    }
+    if (snapshot) this.restoreView(snapshot)
+    else this.exitFirstPerson()
+    this.syncLiveMatchVisibility()
+  }
+
+  togglePitchMode(): boolean {
+    if (this.pitchMode) this.exitPitchMode()
+    else this.enterPitchMode()
+    return this.pitchMode
+  }
+
+  isPitchMode(): boolean {
+    return this.pitchMode
+  }
+
+  beginPitchKick(): void {
+    if (!this.pitchMode) return
+    this.pitchPlay.beginCharge()
+  }
+
+  releasePitchKick(): void {
+    if (!this.pitchMode) return
+    this.pitchPlay.releaseKick(this.yaw, this.pitch)
+  }
+
+  resetPitchBall(): void {
+    if (!this.pitchMode) return
+    const local = worldToPitch(this.camera.position.x, this.camera.position.z)
+    this.pitchPlay.resetBall(true, local.u, local.v, this.yaw)
+  }
+
+  goPitchPenalty(): void {
+    if (!this.pitchMode) this.enterPitchMode(true)
+    this.pitchPlay.placePenalty()
+    this.placePitchCamera(true)
+  }
+
+  setLiveMatch(on: boolean): void {
+    this.liveMatch.setWanted(on)
+    this.syncLiveMatchVisibility()
+  }
+
+  toggleLiveMatch(): boolean {
+    const next = !this.liveMatch.isWanted()
+    this.setLiveMatch(next)
+    return next
+  }
+
+  isLiveMatch(): boolean {
+    return this.liveMatch.isWanted()
+  }
+
+  private placePitchCamera(penalty: boolean): void {
+    const spawn = pitchSpawnPose(penalty)
+    const from = pitchToWorld(spawn.u, spawn.v, PITCH_EYE)
+    const look = pitchToWorld(spawn.lookU, spawn.lookV, spawn.lookY)
+    this.enterFirstPerson(from, look, true)
+    this.pitch = Math.min(this.pitch, -0.28)
+    this.applyFirstPersonLook()
+    this.camera.position.y = PITCH_EYE
+    this.lastPitchU = spawn.u
+    this.lastPitchV = spawn.v
+  }
+
+  private syncLiveMatchVisibility(): void {
+    const hide = this.pitchMode || this.goalReplay.isVisible() || this.receptionOpen || this.tributeOpen
+    this.liveMatch.setSuppressed(hide)
   }
 
   setPreset(preset: LightPreset): void {
@@ -668,6 +826,7 @@ export class GallardoEngine {
   }
 
   enterFirstPerson(from?: THREE.Vector3, lookAt?: THREE.Vector3, keepHeight = false): void {
+    if (this.pitchMode && !keepHeight) this.exitPitchMode()
     if (this.mode === '2d') this.setViewMode('3d')
     this.fly = null
     if (!keepHeight) this.clearSeatNav(true)
@@ -696,6 +855,15 @@ export class GallardoEngine {
   }
 
   exitFirstPerson(): void {
+    if (this.pitchMode) {
+      this.pitchMode = false
+      this.kickHeld = false
+      this.pitchPlay.close()
+      this.pitchSnapshot = null
+      this.pitchSeat = null
+      this.pitchSeatMode = null
+      this.syncLiveMatchVisibility()
+    }
     this.clearSeatNav(true)
     if (!this.firstPerson) return
     this.firstPerson = false
@@ -972,10 +1140,23 @@ export class GallardoEngine {
 
   private onKeyDown = (event: KeyboardEvent): void => {
     this.keys.add(event.key.toLowerCase())
+    if (!this.pitchMode) return
+    if (event.code !== 'Space' && event.key !== ' ') return
+    const target = event.target as HTMLElement | null
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) return
+    event.preventDefault()
+    if (this.kickHeld) return
+    this.kickHeld = true
+    this.pitchPlay.beginCharge()
   }
 
   private onKeyUp = (event: KeyboardEvent): void => {
     this.keys.delete(event.key.toLowerCase())
+    if (!this.pitchMode) return
+    if (event.code !== 'Space' && event.key !== ' ') return
+    if (!this.kickHeld) return
+    this.kickHeld = false
+    this.pitchPlay.releaseKick(this.yaw, this.pitch)
   }
 
   private onPointerDown = (event: PointerEvent): void => {
@@ -1162,7 +1343,46 @@ export class GallardoEngine {
     }
   }
 
+  private walkPitch(dt: number): void {
+    if (!this.pitchMode) return
+    const running = this.keys.has('shift')
+    const speed = running ? 7.15 : 4.35
+    let ix = this.joystick.x
+    let iy = this.joystick.y
+    if (this.keys.has('w') || this.keys.has('arrowup')) iy += 1
+    if (this.keys.has('s') || this.keys.has('arrowdown')) iy -= 1
+    if (this.keys.has('a') || this.keys.has('arrowleft')) ix -= 1
+    if (this.keys.has('d') || this.keys.has('arrowright')) ix += 1
+    const len = Math.hypot(ix, iy)
+    if (len > 1) {
+      ix /= len
+      iy /= len
+    }
+    const forward = this.forward()
+    const right = new THREE.Vector3(forward.z, 0, -forward.x)
+    const next = this.camera.position.clone()
+    next.addScaledVector(forward, iy * speed * dt)
+    next.addScaledVector(right, ix * speed * dt)
+    const local = worldToPitch(next.x, next.z)
+    const clamped = pitchWalkBounds(local.u, local.v)
+    const placed = pitchToWorld(clamped.u, clamped.v, PITCH_EYE)
+    const moving = Math.hypot(ix, iy) > 0.08
+    if (moving) this.pitchBob += dt * (running ? 11.2 : 8.2)
+    placed.y = PITCH_EYE + (moving ? Math.sin(this.pitchBob) * 0.028 : 0)
+    this.camera.position.copy(placed)
+    const moveWorldU = (clamped.u - this.lastPitchU) / Math.max(dt, 1e-4)
+    const moveWorldV = (clamped.v - this.lastPitchV) / Math.max(dt, 1e-4)
+    this.pitchPlay.update(dt, clamped.u, clamped.v, moveWorldU, moveWorldV)
+    this.lastPitchU = clamped.u
+    this.lastPitchV = clamped.v
+    this.applyFirstPersonLook()
+  }
+
   private walk(dt: number): void {
+    if (this.pitchMode) {
+      this.walkPitch(dt)
+      return
+    }
     if (!this.firstPerson || this.seatNavMode) return
     const speed = 7.5
     let ix = this.joystick.x
@@ -1399,6 +1619,7 @@ export class GallardoEngine {
     this.updateFly(dt)
     this.updateSeatNav(dt)
     this.goalReplay.update(dt)
+    this.liveMatch.update(dt)
     this.world.memorial.setNightMix(this.nightMix)
     this.world.memorial.update(dt, this.world.waterUniforms.uTime.value)
     this.reception.update(dt, this.nightMix)
