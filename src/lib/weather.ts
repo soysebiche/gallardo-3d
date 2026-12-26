@@ -9,10 +9,14 @@ export const LIMA_SKIES: Array<{ id: LimaSky; label: string; hint: string }> = [
 export const OPEN_METEO_FORECAST_URL =
   'https://api.open-meteo.com/v1/forecast?latitude=-12.0369&longitude=-77.0467&hourly=cloud_cover,precipitation,temperature_2m&timezone=America%2FLima&forecast_days=7'
 
+export const LIMA_WEATHER_PROXY_URL = '/api/lima-weather'
+
 export const WEATHER_OUT_OF_RANGE = 'Pronóstico disponible hasta 7 días; elige el cielo manualmente'
 export const WEATHER_FETCH_ERROR = 'No se pudo leer el clima de Lima; elige el cielo manualmente'
 
-const FETCH_TIMEOUT_MS = 8000
+const FETCH_TIMEOUT_MS = 20000
+const CACHE_KEY = 'gallardo-lima-forecast-v1'
+const CACHE_TTL_MS = 30 * 60 * 1000
 
 export interface LimaHourWeather {
   time: string
@@ -125,25 +129,74 @@ export function forecastCovers(forecast: LimaForecast, dateIso: string, minutes:
   return key >= forecast.startKey && key <= forecast.endKey
 }
 
-export async function fetchLimaForecast(signal?: AbortSignal): Promise<LimaForecast> {
-  const controller = new AbortController()
-  const timer = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
-  const onAbort = () => controller.abort()
-  signal?.addEventListener('abort', onAbort)
+function readCachedForecast(): LimaForecast | null {
   try {
-    const response = await fetch(OPEN_METEO_FORECAST_URL, {
+    const raw = sessionStorage.getItem(CACHE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { savedAt?: number; payload?: unknown }
+    if (!parsed.savedAt || Date.now() - parsed.savedAt > CACHE_TTL_MS) return null
+    return parseLimaForecast(parsed.payload)
+  } catch {
+    return null
+  }
+}
+
+function writeCachedForecast(payload: unknown): void {
+  try {
+    sessionStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), payload }))
+  } catch {
+    /* private mode can block storage */
+  }
+}
+
+function isErrorPayload(payload: unknown): boolean {
+  return Boolean(payload && typeof payload === 'object' && (payload as { error?: unknown }).error)
+}
+
+async function readForecastResponse(response: Response): Promise<unknown> {
+  const payload: unknown = await response.json()
+  if (!response.ok || isErrorPayload(payload)) throw new Error('forecast_http')
+  return payload
+}
+
+async function fetchForecastPayload(): Promise<unknown> {
+  try {
+    const proxied = await fetch(LIMA_WEATHER_PROXY_URL, {
       method: 'GET',
-      signal: controller.signal,
       headers: { Accept: 'application/json' },
     })
-    if (!response.ok) throw new Error('forecast_http')
-    const payload: unknown = await response.json()
+    const type = proxied.headers.get('content-type') ?? ''
+    if (proxied.ok && type.includes('application/json')) {
+      return readForecastResponse(proxied)
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message === 'forecast_http') throw error
+    /* Static hosts without the proxy fall through to Open-Meteo. */
+  }
+
+  const response = await fetch(OPEN_METEO_FORECAST_URL, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  })
+  return readForecastResponse(response)
+}
+
+export async function fetchLimaForecast(): Promise<LimaForecast> {
+  const cached = readCachedForecast()
+  if (cached) return cached
+
+  let timer = 0
+  const timeout = new Promise<never>((_, reject) => {
+    timer = window.setTimeout(() => reject(new Error('forecast_timeout')), FETCH_TIMEOUT_MS)
+  })
+  try {
+    const payload = await Promise.race([fetchForecastPayload(), timeout])
     const forecast = parseLimaForecast(payload)
     if (!forecast) throw new Error('forecast_parse')
+    writeCachedForecast(payload)
     return forecast
   } finally {
     window.clearTimeout(timer)
-    signal?.removeEventListener('abort', onAbort)
   }
 }
 

@@ -120,7 +120,12 @@ export function weatherCoverNote(
   if (status === 'sombra') return 'Bajo techo en Occidente · la cubierta te cubre de la garúa.'
   if (tribuna === 'Oriente') return 'Descubierto en Oriente · la garúa cae sobre la tribuna.'
   if (tribuna === 'Popular') return 'Descubierto en Popular Norte · la garúa cae sobre la tribuna.'
-  if (status === 'parcial') return 'Parcialmente descubierto · filas de frente quedan a la intemperie.'
+  if (tribuna === 'Occidente' && status === 'parcial') {
+    return 'Parcialmente bajo techo en Occidente · la cubierta corta parte de la garúa.'
+  }
+  if (tribuna === 'Occidente') {
+    return 'Descubierto en esta fila de Occidente · las filas de frente quedan a la intemperie y el techo cubre más atrás.'
+  }
   return 'Descubierto · Oriente, Popular Norte o filas de frente quedan a la intemperie.'
 }
 

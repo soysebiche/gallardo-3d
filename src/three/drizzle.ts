@@ -21,7 +21,7 @@ export class GaruaDrizzle {
     this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3))
     this.material = new THREE.PointsMaterial({
       color: 0xd5e4ee,
-      size: mobile ? 0.18 : 0.14,
+      size: mobile ? 1.7 : 1.45,
       transparent: true,
       opacity: 0,
       depthWrite: false,
@@ -37,14 +37,14 @@ export class GaruaDrizzle {
 
   setIntensity(value: number): void {
     this.intensity = THREE.MathUtils.clamp(value, 0, 1)
-    this.material.opacity = this.intensity * 0.42
+    this.material.opacity = this.intensity * 0.72
     this.points.visible = this.intensity > 0.03
   }
 
   update(dt: number, night: boolean): void {
     if (!this.points.visible) return
     this.material.color.set(night ? 0x9eb4c4 : 0xd7e6ef)
-    this.material.opacity = this.intensity * (night ? 0.28 : 0.42)
+    this.material.opacity = this.intensity * (night ? 0.46 : 0.72)
     const drift = 1.15
     for (let i = 0; i < this.count; i++) {
       const i3 = i * 3
