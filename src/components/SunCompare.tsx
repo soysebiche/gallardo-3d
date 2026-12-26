@@ -1,5 +1,6 @@
-import { compareMarkerRatio, compareStatusLabel, COMPARE_DAY_END, COMPARE_DAY_START, COMPARE_DAY_STEP } from '../lib/sun'
+import { compareMarkerRatio, compareWeatherLabel, COMPARE_DAY_END, COMPARE_DAY_START, COMPARE_DAY_STEP, weatherSkyNote } from '../lib/sun'
 import type { SunStatus } from '../lib/sun'
+import type { LimaSky } from '../lib/weather'
 
 export interface CompareRowSample {
   fila: number
@@ -12,6 +13,7 @@ interface SunComparePanelProps {
   rows: CompareRowSample[]
   selectedFila: number
   minutes: number
+  weather: LimaSky
   minutesLabel: (minutes: number) => string
   onToggle: () => void
   onSelectRow: (fila: number) => void
@@ -23,6 +25,7 @@ export function SunComparePanel({
   rows,
   selectedFila,
   minutes,
+  weather,
   minutesLabel,
   onToggle,
   onSelectRow,
@@ -87,15 +90,15 @@ export function SunComparePanel({
                 >
                   <div className="sun-compare-row-top">
                     <strong>Fila {row.fila}{selected ? ' · tu fila' : ''}</strong>
-                    <span className={`badge ${row.status}`}>{compareStatusLabel(row.status)}</span>
+                    <span className={`badge ${row.status} ${weather}`}>{compareWeatherLabel(row.status, weather)}</span>
                   </div>
                   <div className="sun-compare-track">
-                    <div className="timeline compact">
+                    <div className={`timeline compact ${weather}`}>
                       {row.timeline.map((slot) => (
                         <i
                           key={slot.minutes}
                           className={slot.status}
-                          title={`${minutesLabel(slot.minutes)} · ${compareStatusLabel(slot.status)}`}
+                          title={`${minutesLabel(slot.minutes)} · ${compareWeatherLabel(slot.status, weather)}`}
                         />
                       ))}
                     </div>
@@ -106,7 +109,7 @@ export function SunComparePanel({
             })}
           </div>
 
-          <p className="note">Estimación a la altura de los ojos, con cielo despejado.</p>
+          <p className="note">Estimación a la altura de los ojos. {weatherSkyNote(weather)}</p>
         </div>
       )}
     </section>

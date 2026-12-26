@@ -84,3 +84,4 @@ Novedades v3.0:
 - Homenaje 3D a Alberto "El Jet" Gallardo (#11) en la explanada de Occidente, con placa, línea de tiempo e iluminación conmemorativa. Los datos históricos son oficiales; el memorial es una recreación 3D
 - Recibimiento nocturno: modo Noche con hinchada en Occidente, Oriente y Popular Norte, humo y bengalas celestes, papel picado, cánticos de barra y exportación HD desde Compartir
 - Mi butaca muestra los precios verificados del Abono Socio PaSCión 2027 en Joinnus (24 dic 2026) y un enlace directo a la venta. Palco Platino, ExperienSCia Platino, CONADIS y Oriente Central no figuran en esa venta pública
+- ¿Me da el sol? incluye cielo de Lima: Despejado, Nublado (panza de burro) y Garúa, con clima real opcional vía Open-Meteo. La sombra del techo sigue siendo geométrica; el cielo cambia el confort, la luz 3D y la llovizna

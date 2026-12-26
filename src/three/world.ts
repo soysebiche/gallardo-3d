@@ -51,6 +51,7 @@ export interface WorldHandles {
   interiorBlockers: THREE.Object3D[]
   interiors: THREE.Group
   memorial: MemorialHandles
+  pitch: THREE.MeshStandardMaterial
   attachModel: (model: THREE.Object3D) => void
 }
 
@@ -121,17 +122,18 @@ function pitchQuad(length: number, width: number, y: number): THREE.BufferGeomet
   return geo
 }
 
-function buildPitch(root: THREE.Group): void {
+function buildPitch(root: THREE.Group): THREE.MeshStandardMaterial {
+  const material = applyPbr(grassMaps(), {
+    roughness: 0.9,
+    metalness: 0,
+    bumpScale: 0.045,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  })
   const grass = new THREE.Mesh(
     pitchQuad(PITCH_L(), PITCH_W(), 0.06),
-    applyPbr(grassMaps(), {
-      roughness: 0.9,
-      metalness: 0,
-      bumpScale: 0.045,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    }),
+    material,
   )
   grass.name = 'Pitch'
   grass.receiveShadow = true
@@ -200,6 +202,7 @@ function buildPitch(root: THREE.Group): void {
   }
 
   addTechnicalArea(root)
+  return material
 }
 
 function addGoal(root: THREE.Group, goalU: number): void {
@@ -724,7 +727,7 @@ export function buildWorld(): WorldHandles {
   const occluders: THREE.Object3D[] = []
   const interiorBlockers: THREE.Object3D[] = []
 
-  buildPitch(root)
+  const pitch = buildPitch(root)
   const ledBoards = buildSponsors(root)
   const interiors = buildInteriors(root)
 
@@ -753,6 +756,7 @@ export function buildWorld(): WorldHandles {
     interiorBlockers,
     interiors,
     memorial,
+    pitch,
     attachModel: (model) => {
       root.add(model)
       model.traverse((obj) => {
