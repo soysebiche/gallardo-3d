@@ -83,3 +83,4 @@ Novedades v3.0:
 - Goles 3D recrea en el césped los cinco goles de Sporting Cristal 4–1 Cienciano (22 nov 2026). Los datos del partido son oficiales; las trayectorias son una recreación 3D
 - Homenaje 3D a Alberto "El Jet" Gallardo (#11) en la explanada de Occidente, con placa, línea de tiempo e iluminación conmemorativa. Los datos históricos son oficiales; el memorial es una recreación 3D
 - Recibimiento nocturno: modo Noche con hinchada en Occidente, Oriente y Popular Norte, humo y bengalas celestes, papel picado, cánticos de barra y exportación HD desde Compartir
+- Mi butaca muestra los precios verificados del Abono Socio PaSCión 2027 en Joinnus (24 dic 2026) y un enlace directo a la venta. Palco Platino, ExperienSCia Platino, CONADIS y Oriente Central no figuran en esa venta pública

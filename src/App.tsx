@@ -5,6 +5,7 @@ import { composeShareUrl, readShareState, writeShareState, type LightId, type Sh
 import { ShareModal } from './components/ShareModal'
 import { GolesDock } from './components/GolesDock'
 import { RecibimientoDock } from './components/RecibimientoDock'
+import { AbonoPriceChip, AbonoPricingCard, abonoMapCaption } from './components/AbonoPricingCard'
 import { TributeCard } from './components/TributeCard'
 import { SunComparePanel, type CompareRowSample } from './components/SunCompare'
 import { MATCH_GOALS } from './data/matchGoals'
@@ -826,6 +827,9 @@ export default function App() {
                 <span className={`badge ${sunStatus}`}>{statusLabel(sunStatus)}</span>
                 <button className="chip" onClick={openSun}>¿Me da el sol?</button>
               </div>
+              {seat && (
+                <AbonoPriceChip sectorId={seat.sectorId} sectorName={seat.sector} source="seated_hud" />
+              )}
             </>
           )}
         </aside>
@@ -990,6 +994,11 @@ export default function App() {
 
       {(seatNav?.mode === 'seated' || seatNav?.mode === 'standing') && (
         <>
+          <AbonoPriceChip
+            sectorId={(seatNav.mode === 'standing' ? seatNav.nearest : seatNav.seat).sectorId}
+            sectorName={(seatNav.mode === 'standing' ? seatNav.nearest : seatNav.seat).sector}
+            source="seated_hud"
+          />
           <div className="seat-action-bar glass">
             <button className={seatNav.mode === 'standing' ? 'on' : ''} onClick={() => {
               if (seatNav.mode === 'standing') sitHere()
@@ -1153,7 +1162,7 @@ export default function App() {
                 <header>
                   <div>
                     <h2>Elige tu butaca</h2>
-                    <p className="note">Sectores Joinnus 2025–2026: Occidente, Oriente y Popular Norte. La cabecera Sur no está habilitada: da al Río Rímac.</p>
+                    <p className="note">Sectores Joinnus: Occidente, Oriente y Popular Norte. La cabecera Sur no está habilitada: da al Río Rímac.</p>
                   </div>
                   <button className="close" onClick={() => setModal(null)}>×</button>
                 </header>
@@ -1195,6 +1204,7 @@ export default function App() {
                     <button onClick={openSun}>¿Me da el sol?</button>
                   </div>
                 </div>
+                <AbonoPricingCard sectorId={sectorId} sectorName={sector.name} />
               </>
             )}
 
@@ -1294,6 +1304,9 @@ function mapRect(u0: number, v0: number, u1: number, v1: number): string {
 }
 
 function SeatMap({ sectorId, onPick }: { sectorId: string; onPick: (id: string) => void }) {
+  const [hoverId, setHoverId] = useState<string | null>(null)
+  const captionId = hoverId ?? sectorId
+  const captionSector = SECTORS.find((item) => item.id === captionId)
   const sectors: Array<{ id: string; d: string; fill: string; label: string; lu: number; lv: number; closed?: boolean }> = [
     { id: 'experienscia-platino', d: mapRect(-18, -60, 18, -56.2), fill: '#fef3c7', label: 'Exp', lu: 0, lv: -58.1 },
     { id: 'palco-platino', d: mapRect(-28, -56, 28, -52.4), fill: '#f8fafc', label: 'Palco', lu: 0, lv: -54.2 },
@@ -1313,6 +1326,7 @@ function SeatMap({ sectorId, onPick }: { sectorId: string; onPick: (id: string) 
   const pitch = [mapPoint(-53.8, -36.4), mapPoint(53.8, -36.4), mapPoint(53.8, 36.4), mapPoint(-53.8, 36.4)]
   const pitchPath = pitch.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ') + ' Z'
   return (
+    <div className="seat-map-wrap">
     <svg className="seat-map" viewBox="0 0 300 300" role="img" aria-label="Mapa de tribunas">
       <rect x="0" y="0" width="300" height="300" fill="#08202c" />
       <path d="M18,232 C80,286 210,292 286,214" fill="none" stroke="#1d6f86" strokeWidth="18" />
@@ -1326,6 +1340,8 @@ function SeatMap({ sectorId, onPick }: { sectorId: string; onPick: (id: string) 
               d={item.d}
               fill={item.fill}
               className={`sector ${sectorId === item.id ? 'active' : ''} ${item.closed ? 'closed' : ''}`}
+              onMouseEnter={() => { if (!item.closed) setHoverId(item.id) }}
+              onMouseLeave={() => setHoverId((current) => (current === item.id ? null : current))}
               onClick={() => {
                 if (item.closed) return
                 const next = SECTORS.find((sector) => sector.id === item.id)
@@ -1350,5 +1366,9 @@ function SeatMap({ sectorId, onPick }: { sectorId: string; onPick: (id: string) 
       <text x="16" y="276" fill="#cbd5e1" fontSize="9">Pulsa una grada para elegir sector</text>
       <text x="16" y="290" fill="#7dd3ea" fontSize="8">Cabecera Sur · No habilitada (Río Rímac)</text>
     </svg>
+    {captionSector && (
+      <p className="seat-map-abono">{abonoMapCaption(captionSector.id, captionSector.name)}</p>
+    )}
+    </div>
   )
 }
