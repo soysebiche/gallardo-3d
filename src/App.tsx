@@ -4,13 +4,14 @@ import { StadiumAmbience } from './lib/audio'
 import { composeShareUrl, readShareState, writeShareState, type LightId, type ShareState, type TribunaId } from './lib/share'
 import { ShareModal } from './components/ShareModal'
 import { GolesDock } from './components/GolesDock'
+import { RecibimientoDock } from './components/RecibimientoDock'
 import { TributeCard } from './components/TributeCard'
 import { SunComparePanel, type CompareRowSample } from './components/SunCompare'
 import { MATCH_GOALS } from './data/matchGoals'
 import { TRIBUTE_MILESTONES, TRIBUTE_POI_ID, type TributeOpenSource } from './data/tribute'
 import { COMPARE_DAY_END, COMPARE_DAY_START, COMPARE_DAY_STEP, defaultMatchDate, limaDate, representativeRows, sampleSun, sunsetLabel, statusLabel, type SunStatus } from './lib/sun'
 import { Vector3 } from 'three'
-import { GallardoEngine, type LightPreset, type SeatNavHud } from './three/engine'
+import { GallardoEngine, type LightPreset, type ReceptionCamera, type SeatNavHud } from './three/engine'
 import type { GoalReplayHud } from './three/goalReplay'
 import { seatBadgeLabel, walkPillLabel } from './three/seatNav'
 import type { SeatRecord } from './three/world'
@@ -104,6 +105,12 @@ export default function App() {
   const [tributeLights, setTributeLights] = useState(false)
   const tributeOpenRef = useRef(false)
   tributeOpenRef.current = tributeOpen
+  const [recibimientoOpen, setRecibimientoOpen] = useState(false)
+  const [recibimientoCamera, setRecibimientoCamera] = useState<ReceptionCamera>('occidente')
+  const [recibimientoFlares, setRecibimientoFlares] = useState(true)
+  const [recibimientoConfetti, setRecibimientoConfetti] = useState(true)
+  const [recibimientoAudio, setRecibimientoAudio] = useState(false)
+  const recibimientoPrevRef = useRef<{ preset: LightPreset; matchday: boolean; ambience: boolean } | null>(null)
 
   const poi = POIS.find((item) => item.id === poiId) ?? POIS[0]
   const sector = SECTORS.find((item) => item.id === sectorId) ?? SECTORS[2]
@@ -284,6 +291,7 @@ export default function App() {
       engineRef.current?.closeGoalReplay()
       setGolesOpen(false)
     }
+    if (recibimientoOpen) closeRecibimiento()
     if (engineRef.current?.isSeatNavActive()) engineRef.current.exitSeatNav()
     setModal(null)
     setSeatNav(null)
@@ -327,6 +335,7 @@ export default function App() {
       return
     }
     if (tributeOpen) closeTribute(false)
+    if (recibimientoOpen) closeRecibimiento()
     setPoiId(next.id)
     setSeat(null)
     engineRef.current?.highlightSeat(null)
@@ -456,6 +465,10 @@ export default function App() {
     ambienceRef.current.setMatchday(matchday)
     ambienceRef.current.setInsideBowl(engineRef.current?.isInsideBowl() ?? true)
     setAmbience(on)
+    if (recibimientoOpen) {
+      ambienceRef.current.setReception(on)
+      setRecibimientoAudio(on)
+    }
     trackEvent('audio_toggle', { enabled: on })
   }
 
@@ -570,6 +583,7 @@ export default function App() {
       setTourPlaying(false)
     }
     if (tributeOpen) closeTribute(false)
+    if (recibimientoOpen) closeRecibimiento()
     setModal(null)
     setGolesOpen(true)
     engineRef.current?.openGoalReplay(golesHud.index || 1)
@@ -628,13 +642,126 @@ export default function App() {
     trackEvent('goal_replay_camera', { mode: 'broadcast' })
   }
 
+  const openRecibimiento = () => {
+    if (tourOn) {
+      setTourOn(false)
+      setTourPlaying(false)
+    }
+    if (golesOpen) {
+      engineRef.current?.closeGoalReplay()
+      setGolesOpen(false)
+    }
+    if (tributeOpen) closeTribute(false)
+    if (engineRef.current?.isSeatNavActive()) engineRef.current.exitSeatNav()
+    setModal(null)
+    setSeatNav(null)
+    setFirstPerson(false)
+    recibimientoPrevRef.current = { preset, matchday, ambience }
+    engineRef.current?.openReception()
+    const current = engineRef.current?.getDateTime()
+    if (current) {
+      setPreset(current.preset)
+      setMinutes(current.minutes)
+    }
+    setMatchday(true)
+    ambienceRef.current.setMatchday(true)
+    setRecibimientoOpen(true)
+    setRecibimientoCamera('occidente')
+    setRecibimientoFlares(true)
+    setRecibimientoConfetti(true)
+    setRecibimientoAudio(ambience)
+    if (ambience) ambienceRef.current.setReception(true)
+    if (viewMode === '2d') setViewMode('3d')
+    trackEvent('reception_mode_open')
+  }
+
+  const closeRecibimiento = () => {
+    engineRef.current?.closeReception()
+    const prev = recibimientoPrevRef.current
+    recibimientoPrevRef.current = null
+    ambienceRef.current.setReception(false)
+    if (prev) {
+      setPreset(prev.preset)
+      setMatchday(prev.matchday)
+      ambienceRef.current.setMatchday(prev.matchday)
+      if (!prev.ambience && ambienceRef.current.playing) {
+        ambienceRef.current.stop()
+        setAmbience(false)
+      }
+      const current = engineRef.current?.getDateTime()
+      if (current) setMinutes(current.minutes)
+    }
+    setRecibimientoOpen(false)
+    setRecibimientoAudio(false)
+    setFirstPerson(engineRef.current?.isFirstPerson() ?? false)
+  }
+
+  const selectRecibimientoCamera = (angle: ReceptionCamera) => {
+    if (angle === 'seat') {
+      const next = seat ?? currentSeat()
+      if (!next) {
+        showToast('Elige una butaca para ver el recibimiento desde ahí.')
+        return
+      }
+      setSeat(next)
+      engineRef.current?.highlightSeat(next)
+      engineRef.current?.flyToReceptionCamera('seat', next)
+      setFirstPerson(false)
+      setSeatNav(null)
+    } else {
+      engineRef.current?.flyToReceptionCamera(angle)
+      setFirstPerson(false)
+      setSeatNav(null)
+    }
+    setRecibimientoCamera(angle)
+    trackEvent('reception_camera_select', { angle })
+  }
+
+  const toggleRecibimientoFlares = () => {
+    const next = !recibimientoFlares
+    setRecibimientoFlares(next)
+    engineRef.current?.setReceptionFlaresSmoke(next)
+    trackEvent('reception_effects_toggle', { effect: 'flares_smoke', active: next })
+  }
+
+  const toggleRecibimientoConfetti = () => {
+    const next = !recibimientoConfetti
+    setRecibimientoConfetti(next)
+    engineRef.current?.setReceptionConfetti(next)
+    trackEvent('reception_effects_toggle', { effect: 'confetti', active: next })
+  }
+
+  const toggleRecibimientoAudio = async () => {
+    const next = !recibimientoAudio
+    if (next) {
+      if (!ambienceRef.current.playing) {
+        await ambienceRef.current.start()
+        setAmbience(true)
+      }
+      ambienceRef.current.setMatchday(true)
+      ambienceRef.current.setReception(true)
+      ambienceRef.current.setInsideBowl(engineRef.current?.isInsideBowl() ?? true)
+    } else {
+      ambienceRef.current.setReception(false)
+      const prev = recibimientoPrevRef.current
+      if (prev && !prev.ambience && ambienceRef.current.playing) {
+        ambienceRef.current.stop()
+        setAmbience(false)
+      } else {
+        ambienceRef.current.setMatchday(true)
+      }
+    }
+    setRecibimientoAudio(next)
+    trackEvent('reception_effects_toggle', { effect: 'audio', active: next })
+  }
+
   const title = seat ? seat.sector : poi.name
   const subtitle = seat
     ? `${seat.tribuna} · Fila ${seat.fila} · Asiento ${seat.asiento}`
     : poi.blurb
 
   return (
-    <div className={`stage ${capturing ? 'capturing' : ''} ${seatNav ? `seat-nav seat-nav-${seatNav.mode}` : ''} ${golesOpen ? 'goles-open' : ''} ${tributeOpen ? 'tribute-open' : ''}`}>
+    <div className={`stage ${capturing ? 'capturing' : ''} ${seatNav ? `seat-nav seat-nav-${seatNav.mode}` : ''} ${golesOpen ? 'goles-open' : ''} ${tributeOpen ? 'tribute-open' : ''} ${recibimientoOpen ? 'recibimiento-open' : ''}`}>
       <canvas ref={canvasRef} />
 
       <div className="pins">
@@ -672,6 +799,10 @@ export default function App() {
             {ambience ? 'Ambiente · on' : 'Ambiente'}
           </button>
           <button className={matchday ? 'on' : ''} onClick={toggleMatchday}>{matchday ? 'Hinchada' : 'Día de partido'}</button>
+          <button className={`recibimiento-chip ${recibimientoOpen ? 'on' : ''}`} onClick={() => {
+            if (recibimientoOpen) closeRecibimiento()
+            else openRecibimiento()
+          }}>Recibimiento</button>
           <button onClick={openShare}>Compartir</button>
           <button onClick={() => {
             const next = !pinsOn
@@ -681,7 +812,7 @@ export default function App() {
         </div>
       </header>
 
-      {!firstPerson && !seatNav && !golesOpen && !tributeOpen && (
+      {!firstPerson && !seatNav && !golesOpen && !tributeOpen && !recibimientoOpen && (
         <aside className={`context glass ${contextOpen ? 'open' : 'collapsed'}`}>
           <button className="context-toggle" onClick={() => setContextOpen((v) => !v)} aria-expanded={contextOpen}>
             <span className="kicker">{seat ? 'Mi butaca' : `${poi.category} · ${poi.n} / ${POIS.length}`}</span>
@@ -700,7 +831,7 @@ export default function App() {
         </aside>
       )}
 
-      {!firstPerson && !tourOn && !seatNav && !tributeOpen && (
+      {!firstPerson && !tourOn && !seatNav && !tributeOpen && !recibimientoOpen && (
         <div className="bottom-actions">
           <button className="primary" onClick={() => {
             setModal('explora')
@@ -722,10 +853,11 @@ export default function App() {
             else openGoles()
           }}>Goles</button>
           <button className="tribute-chip tribute-chip-bar" onClick={() => openTribute('hud')}>El Jet #11</button>
+          <button className="recibimiento-chip" onClick={openRecibimiento}>Recibimiento</button>
         </div>
       )}
 
-      {!firstPerson && !tourOn && !seatNav && !golesOpen && !tributeOpen && (
+      {!firstPerson && !tourOn && !seatNav && !golesOpen && !tributeOpen && !recibimientoOpen && (
         <button className="tribute-chip tribute-float glass" onClick={() => openTribute('hud')}>El Jet #11</button>
       )}
 
@@ -931,6 +1063,21 @@ export default function App() {
           onSelectYear={selectTributeYear}
           onToggleLights={toggleTributeLights}
           onClose={() => closeTribute(true)}
+        />
+      )}
+
+      {recibimientoOpen && (
+        <RecibimientoDock
+          camera={recibimientoCamera}
+          flaresSmoke={recibimientoFlares}
+          confetti={recibimientoConfetti}
+          audio={recibimientoAudio}
+          onCamera={selectRecibimientoCamera}
+          onToggleFlaresSmoke={toggleRecibimientoFlares}
+          onToggleConfetti={toggleRecibimientoConfetti}
+          onToggleAudio={() => void toggleRecibimientoAudio()}
+          onShare={openShare}
+          onClose={closeRecibimiento}
         />
       )}
 

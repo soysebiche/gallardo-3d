@@ -7,7 +7,8 @@ import { HALF_L, HALF_W, pitchToWorld, worldToPitch, yawFromPitch } from './fram
 import { GoalReplay, type GoalReplayHud } from './goalReplay'
 import { MEMORIAL_U, MEMORIAL_V, MEMORIAL_WALK_RADIUS } from './memorial'
 import { loadStadiumModel } from './model'
-import { ledSponsorTexture } from './textures'
+import { ReceptionShow, receptionCameraPose, type ReceptionCamera } from './reception'
+import { ledSponsorTexture, receptionScoreboardTexture } from './textures'
 import {
   PITCH_LOOK,
   STAND_EYE_LIFT,
@@ -23,6 +24,7 @@ import { buildWorld, type SeatRecord, type WorldHandles } from './world'
 
 export type LightPreset = 'dia' | 'tarde' | 'atardecer' | 'noche'
 export type ViewMode = '3d' | '2d'
+export type { ReceptionCamera }
 
 export interface CameraPose {
   position: THREE.Vector3
@@ -145,6 +147,12 @@ export class GallardoEngine {
   private orbitPick = { x: 0, y: 0, active: false }
   private tributeOpen = false
   private tributeSnapshot: ViewSnapshot | null = null
+  private reception: ReceptionShow
+  private receptionOpen = false
+  private receptionSnapshot: ViewSnapshot | null = null
+  private receptionCrowdWasOn = false
+  private scoreboardIdleMap: THREE.Texture | null = null
+  private receptionBoardMap: THREE.CanvasTexture | null = null
   private seatNavMode: SeatNavMode | null = null
   private seatNavSeat: SeatRecord | null = null
   private seatNavNearest: SeatRecord | null = null
@@ -209,6 +217,8 @@ export class GallardoEngine {
     this.scene.add(this.world.root)
     this.goalReplay = new GoalReplay((hud) => this.onGoalReplay?.(hud))
     this.scene.add(this.goalReplay.root)
+    this.reception = new ReceptionShow(this.seats, this.mobile)
+    this.scene.add(this.reception.root)
     this.world.satelliteAnisotropy(this.renderer.capabilities.getMaxAnisotropy())
     this.onProgress?.(0.04)
     void this.loadModel()
@@ -250,6 +260,8 @@ export class GallardoEngine {
     this.controls.dispose()
     this.atmosphere.dispose()
     this.goalReplay.dispose()
+    this.reception.dispose()
+    this.receptionBoardMap?.dispose()
     this.world.memorial.dispose()
     this.renderer.dispose()
     window.removeEventListener('resize', this.resize)
@@ -338,6 +350,58 @@ export class GallardoEngine {
 
   isMatchday(): boolean {
     return this.world.crowd.visible
+  }
+
+  openReception(): void {
+    if (this.receptionOpen) return
+    if (this.tributeOpen) this.dismissTribute()
+    if (this.goalReplay.isVisible()) this.goalReplay.close()
+    if (this.seatNavMode) this.exitSeatNav()
+    this.exitFirstPerson()
+    if (this.mode === '2d') this.setViewMode('3d')
+    this.receptionSnapshot = this.snapshotView()
+    this.receptionCrowdWasOn = this.world.crowd.visible
+    this.receptionOpen = true
+    this.setPreset('noche')
+    this.world.crowd.visible = true
+    this.reception.setActive(true)
+    this.reception.setFlaresSmoke(true)
+    this.reception.setConfetti(true)
+    this.applyReceptionScoreboard(true)
+    this.flyToReceptionCamera('occidente')
+  }
+
+  closeReception(): void {
+    if (!this.receptionOpen) return
+    this.receptionOpen = false
+    this.reception.setActive(false)
+    this.applyReceptionScoreboard(false)
+    this.world.crowd.visible = this.receptionCrowdWasOn
+    const snapshot = this.receptionSnapshot
+    this.receptionSnapshot = null
+    if (snapshot) this.restoreView(snapshot)
+  }
+
+  isReceptionOpen(): boolean {
+    return this.receptionOpen
+  }
+
+  setReceptionFlaresSmoke(on: boolean): void {
+    this.reception.setFlaresSmoke(on)
+  }
+
+  setReceptionConfetti(on: boolean): void {
+    this.reception.setConfetti(on)
+  }
+
+  flyToReceptionCamera(angle: ReceptionCamera, seat?: SeatRecord | null): void {
+    if (angle === 'seat') {
+      if (!seat) return
+      this.flyToSeat(seat)
+      return
+    }
+    const pose = receptionCameraPose(angle, this.canvas.clientWidth < 760)
+    this.flyToPose(pose.position, pose.target, 1.3)
   }
 
   setJoystick(x: number, y: number): void {
@@ -833,8 +897,10 @@ export class GallardoEngine {
       this.world.interiorBlockers.push(...model.interiorBlockers)
       this.world.scoreboard = model.scoreboard
       this.world.floodLamps = model.floodLamps
+      this.scoreboardIdleMap = model.scoreboard?.map ?? null
       this.modelReady = true
       this.syncScoreboardGlow(this.preset === 'noche')
+      if (this.receptionOpen) this.applyReceptionScoreboard(true)
       this.onProgress?.(1)
       this.onReady?.()
     } catch (error) {
@@ -850,6 +916,20 @@ export class GallardoEngine {
     else if (this.preset === 'atardecer') board.emissiveIntensity = 1.15
     else if (this.preset === 'tarde') board.emissiveIntensity = 0.95
     else board.emissiveIntensity = 0.72
+  }
+
+  private applyReceptionScoreboard(on: boolean): void {
+    const board = this.world.scoreboard
+    if (!board) return
+    if (on) {
+      if (!this.receptionBoardMap) this.receptionBoardMap = receptionScoreboardTexture()
+      board.map = this.receptionBoardMap
+      board.emissiveMap = this.receptionBoardMap
+    } else if (this.scoreboardIdleMap) {
+      board.map = this.scoreboardIdleMap
+      board.emissiveMap = this.scoreboardIdleMap
+    }
+    board.needsUpdate = true
   }
 
   isModelReady(): boolean {
@@ -1279,8 +1359,9 @@ export class GallardoEngine {
     this.raf = requestAnimationFrame(this.loop)
     const dt = Math.min(this.clock.getDelta(), 0.1)
     this.nightMix += (this.targetNight - this.nightMix) * Math.min(1, dt * 2.2)
+    const floodPulse = this.reception.floodShimmer()
     this.floods.forEach((spot) => {
-      spot.intensity = this.nightMix * 92
+      spot.intensity = this.nightMix * 92 * floodPulse
     })
     this.atmosphere.setNightMix(this.nightMix)
     if (this.world.scoreboard) {
@@ -1320,6 +1401,7 @@ export class GallardoEngine {
     this.goalReplay.update(dt)
     this.world.memorial.setNightMix(this.nightMix)
     this.world.memorial.update(dt, this.world.waterUniforms.uTime.value)
+    this.reception.update(dt, this.nightMix)
     if (!this.cinematic) this.walk(dt)
     if (!this.fly && !this.firstPerson && !this.cinematic && this.mode === '3d') this.controls.update()
     const cam = this.mode === '2d' ? this.ortho : this.camera
