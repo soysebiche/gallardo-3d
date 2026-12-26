@@ -734,7 +734,9 @@ button { cursor: pointer; }
 .stage.capturing .live-match-pill,
 .stage.capturing .cesped-chip,
 .stage.capturing .cesped-float,
-.stage.capturing .partido-chip {
+.stage.capturing .partido-chip,
+.stage.capturing .occupancy-bar,
+.stage.capturing .sightline-badge {
   display: none !important;
 }
 
@@ -1007,6 +1009,87 @@ button { cursor: pointer; }
   display: none;
 }
 
+.occupancy-bar {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 999px;
+  max-width: min(760px, calc(100vw - 24px));
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.occupancy-hud {
+  top: 78px;
+}
+.occupancy-seated {
+  bottom: calc(148px + env(safe-area-inset-bottom, 0px));
+}
+.stage.seat-nav-standing .occupancy-seated {
+  bottom: calc(208px + env(safe-area-inset-bottom, 0px));
+}
+.occupancy-kicker {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 0 4px;
+  white-space: nowrap;
+}
+.occupancy-bar button {
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  padding: 6px 10px;
+  color: #f4fbff;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.occupancy-bar button.on {
+  background: linear-gradient(180deg, #38bdf8, #00a8e8);
+  color: #04202c;
+  font-weight: 700;
+}
+.sightline-badge {
+  position: absolute;
+  top: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  display: grid;
+  gap: 2px;
+  padding: 8px 14px;
+  border-radius: 16px;
+  max-width: min(520px, calc(100vw - 24px));
+  text-align: center;
+}
+.sightline-badge strong {
+  font-size: 13px;
+  font-weight: 700;
+}
+.sightline-badge span {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.sightline-badge.clear {
+  border-color: rgba(125, 211, 252, 0.7);
+  color: #e0f7ff;
+}
+.sightline-badge.clear strong { color: #7dd3fc; }
+.sightline-badge.warn {
+  border-color: rgba(251, 191, 36, 0.7);
+}
+.sightline-badge.warn strong { color: #fbbf24; }
+.sightline-badge.low {
+  border-color: rgba(251, 146, 60, 0.75);
+}
+.sightline-badge.low strong { color: #fb923c; }
+
 .joystick {
   position: absolute;
   left: 18px;
@@ -1225,6 +1308,29 @@ button { cursor: pointer; }
   .stage.seat-nav-standing > .abono-hud-chip {
     bottom: calc(196px + env(safe-area-inset-bottom, 0px));
   }
+  .occupancy-hud,
+  .sightline-badge {
+    top: 132px;
+    left: 8px;
+    right: 8px;
+    transform: none;
+    max-width: none;
+    border-radius: 16px;
+  }
+  .occupancy-seated {
+    left: 8px;
+    right: 8px;
+    transform: none;
+    max-width: none;
+    border-radius: 16px;
+    bottom: calc(196px + env(safe-area-inset-bottom, 0px));
+  }
+  .stage.seat-nav-standing .occupancy-seated {
+    bottom: calc(268px + env(safe-area-inset-bottom, 0px));
+  }
+  .stage.seat-nav-standing .dpad.seat-dpad {
+    bottom: calc(328px + env(safe-area-inset-bottom, 0px));
+  }
   .abono-price { font-size: 28px; }
   .abono-card { padding: 10px 12px 12px; }
   .abono-card-head { flex-direction: column; }
@@ -1298,6 +1404,9 @@ button { cursor: pointer; }
   white-space: nowrap;
 }
 .live-match-pill { white-space: nowrap; }
+.stage.seat-nav .live-match-pill {
+  top: 132px;
+}
 .pitch-top button,
 .pitch-dock button {
   border: 1px solid var(--line);
@@ -1391,6 +1500,7 @@ button { cursor: pointer; }
   .recibimiento-dock { top: 150px; }
   .live-match-pill,
   .pitch-top { top: 128px; }
+  .stage.seat-nav .live-match-pill { top: 196px; }
   .bottom-actions { right: 50px; }
   .context { bottom: 138px; }
 }

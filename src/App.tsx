@@ -15,7 +15,8 @@ import { TRIBUTE_MILESTONES, TRIBUTE_POI_ID, type TributeOpenSource } from './da
 import { COMPARE_DAY_END, COMPARE_DAY_START, COMPARE_DAY_STEP, defaultMatchDate, limaDate, representativeRows, sampleSun, sunsetLabel, weatherCoverNote, weatherSkyNote, weatherStatusLabel, type SunStatus } from './lib/sun'
 import { fetchLimaForecast, liveWeatherBadge, resolveLiveWeather, WEATHER_FETCH_ERROR, type LimaForecast, type LimaSky } from './lib/weather'
 import { Vector3 } from 'three'
-import { GallardoEngine, type LightPreset, type ReceptionCamera, type SeatNavHud } from './three/engine'
+import { OccupancyControls, SightlineBadge } from './components/SightlineControls'
+import { GallardoEngine, type LightPreset, type OccupancyLevel, type ReceptionCamera, type SeatNavHud } from './three/engine'
 import type { GoalReplayHud } from './three/goalReplay'
 import type { LiveMatchHud } from './three/liveMatch'
 import type { PitchPlayHud } from './three/pitchPlay'
@@ -65,6 +66,8 @@ export default function App() {
   const [minutes, setMinutes] = useState(shared.minutes ?? 16 * 60)
   const [ambience, setAmbience] = useState(false)
   const [matchday, setMatchday] = useState(shared.matchday === true)
+  const [occupancy, setOccupancy] = useState<OccupancyLevel>(shared.matchday === true ? 'medio' : 'vacio')
+  const [crowdStanding, setCrowdStanding] = useState(false)
   const [contextOpen, setContextOpen] = useState(() => window.innerWidth > 720)
   const [toast, setToast] = useState('')
   const [modal, setModal] = useState<'explora' | 'butaca' | 'sol' | 'compartir' | null>(null)
@@ -126,7 +129,13 @@ export default function App() {
   const [recibimientoFlares, setRecibimientoFlares] = useState(true)
   const [recibimientoConfetti, setRecibimientoConfetti] = useState(true)
   const [recibimientoAudio, setRecibimientoAudio] = useState(false)
-  const recibimientoPrevRef = useRef<{ preset: LightPreset; matchday: boolean; ambience: boolean } | null>(null)
+  const recibimientoPrevRef = useRef<{
+    preset: LightPreset
+    matchday: boolean
+    ambience: boolean
+    occupancy: OccupancyLevel
+    crowdStanding: boolean
+  } | null>(null)
   const [pitchOpen, setPitchOpen] = useState(false)
   const pitchOpenRef = useRef(false)
   pitchOpenRef.current = pitchOpen
@@ -517,11 +526,42 @@ export default function App() {
     trackEvent('audio_toggle', { enabled: on })
   }
 
+  const applyOccupancy = (level: OccupancyLevel, source: 'seated' | 'hud') => {
+    engineRef.current?.setOccupancy(level)
+    const crowdOn = level !== 'vacio'
+    ambienceRef.current.setMatchday(crowdOn)
+    setOccupancy(level)
+    setMatchday(crowdOn)
+    if (!crowdOn) {
+      engineRef.current?.setCrowdStanding(false)
+      setCrowdStanding(false)
+    }
+    trackEvent('sightline_occupancy_select', { level, source })
+  }
+
+  const applyCrowdStanding = (standing: boolean) => {
+    if (occupancy === 'vacio') return
+    engineRef.current?.setCrowdStanding(standing)
+    setCrowdStanding(standing)
+    const current = seatNav?.mode === 'standing' ? seatNav.nearest : seatNav?.seat ?? seat
+    trackEvent('sightline_standing_toggle', {
+      standing,
+      stand: current?.tribuna ?? '',
+      row: current?.fila ?? 0,
+    })
+  }
+
   const toggleMatchday = () => {
     const next = !matchday
     engineRef.current?.setMatchday(next)
+    const level = engineRef.current?.getOccupancy() ?? (next ? 'medio' : 'vacio')
     ambienceRef.current.setMatchday(next)
     setMatchday(next)
+    setOccupancy(level)
+    if (!next) {
+      engineRef.current?.setCrowdStanding(false)
+      setCrowdStanding(false)
+    }
     trackEvent('matchday_toggle', { enabled: next })
   }
 
@@ -763,7 +803,7 @@ export default function App() {
     setModal(null)
     setSeatNav(null)
     setFirstPerson(false)
-    recibimientoPrevRef.current = { preset, matchday, ambience }
+    recibimientoPrevRef.current = { preset, matchday, ambience, occupancy, crowdStanding }
     engineRef.current?.openReception()
     const current = engineRef.current?.getDateTime()
     if (current) {
@@ -771,6 +811,8 @@ export default function App() {
       setMinutes(current.minutes)
     }
     setMatchday(true)
+    setOccupancy('lleno')
+    setCrowdStanding(true)
     ambienceRef.current.setMatchday(true)
     setRecibimientoOpen(true)
     setRecibimientoCamera('occidente')
@@ -833,6 +875,8 @@ export default function App() {
     if (prev) {
       setPreset(prev.preset)
       setMatchday(prev.matchday)
+      setOccupancy(prev.occupancy)
+      setCrowdStanding(prev.crowdStanding)
       ambienceRef.current.setMatchday(prev.matchday)
       if (!prev.ambience && ambienceRef.current.playing) {
         ambienceRef.current.stop()
@@ -961,6 +1005,16 @@ export default function App() {
           }}>{pinsOn ? 'Pines' : 'Sin pines'}</button>
         </div>
       </header>
+
+      {matchday && !seatNav && !firstPerson && !golesOpen && !tributeOpen && !recibimientoOpen && !pitchOpen && (
+        <OccupancyControls
+          occupancy={occupancy}
+          standing={crowdStanding}
+          source="hud"
+          onOccupancy={applyOccupancy}
+          onStanding={applyCrowdStanding}
+        />
+      )}
 
       {!firstPerson && !seatNav && !golesOpen && !tributeOpen && !recibimientoOpen && !pitchOpen && (
         <aside className={`context glass ${contextOpen ? 'open' : 'collapsed'}`}>
@@ -1148,6 +1202,16 @@ export default function App() {
 
       {(seatNav?.mode === 'seated' || seatNav?.mode === 'standing') && (
         <>
+          {seatNav.sightline && occupancy !== 'vacio' && (
+            <SightlineBadge report={seatNav.sightline} />
+          )}
+          <OccupancyControls
+            occupancy={occupancy}
+            standing={crowdStanding}
+            source="seated"
+            onOccupancy={applyOccupancy}
+            onStanding={applyCrowdStanding}
+          />
           <AbonoPriceChip
             sectorId={(seatNav.mode === 'standing' ? seatNav.nearest : seatNav.seat).sectorId}
             sectorName={(seatNav.mode === 'standing' ? seatNav.nearest : seatNav.seat).sector}
