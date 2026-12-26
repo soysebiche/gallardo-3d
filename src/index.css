@@ -210,7 +210,15 @@ button { cursor: pointer; }
 .poi-grid b { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: #00a8e8; color: white; font-size: 12px; }
 
 .seat-layout { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 14px; }
+.seat-map-wrap { display: grid; gap: 6px; min-width: 0; }
 .seat-map { width: 100%; background: rgba(255,255,255,0.03); border-radius: 16px; }
+.seat-map-abono {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
 .seat-map .sector { cursor: pointer; stroke: rgba(255,255,255,0.35); stroke-width: 0.6; }
 .seat-map .sector:hover, .seat-map .sector.active { stroke: #fff; stroke-width: 1.4; }
 .seat-map .sector.closed { cursor: default; stroke: rgba(125, 211, 234, 0.7); }
@@ -224,6 +232,125 @@ button { cursor: pointer; }
   padding: 8px 10px;
 }
 .note { color: var(--muted); font-size: 12px; }
+
+.abono-card {
+  margin: 10px 0 12px;
+  padding: 12px 14px 14px;
+  border-radius: 16px;
+  background: rgba(5, 16, 26, 0.72);
+  display: grid;
+  gap: 8px;
+}
+.abono-card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: start;
+}
+.abono-card-head small {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.abono-sector-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 0;
+  font-size: 14px;
+}
+.abono-tier {
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.abono-tier.vip { background: linear-gradient(180deg, #fde68a, #d4a017); color: #3b2a04; }
+.abono-tier.oro { background: linear-gradient(180deg, #fcd34d, #d97706); color: #3b2204; }
+.abono-tier.plata { background: linear-gradient(180deg, #e2e8f0, #7dd3fc); color: #0b2740; }
+.abono-tier.bronce { background: linear-gradient(180deg, #fdba74, #b45309); color: #2a1404; }
+.abono-tariffs { display: flex; flex-wrap: wrap; gap: 6px; }
+.abono-tariffs button {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.abono-tariffs button.active {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: var(--celeste-2);
+}
+.abono-unique {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.15;
+  font-weight: 700;
+  color: #fde68a;
+}
+.abono-price {
+  margin: 0;
+  font-size: 32px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.abono-sub, .abono-disclaimer, .abono-unavailable {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.abono-unavailable {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(250, 204, 21, 0.12);
+  color: #fde68a;
+}
+.modal a.abono-cta,
+.abono-cta {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, #38bdf8, #00a8e8);
+  color: #04202c;
+  font-weight: 700;
+  text-decoration: none;
+  border-radius: 999px;
+  padding: 8px 14px;
+}
+.abono-hud-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  color: #f4fbff;
+  text-decoration: none;
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.context .abono-hud-chip {
+  white-space: normal;
+}
+.stage > .abono-hud-chip {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  z-index: 7;
+  margin-top: 0;
+  max-width: min(420px, calc(100vw - 24px));
+}
+.stage.seat-nav-standing > .abono-hud-chip {
+  bottom: calc(148px + env(safe-area-inset-bottom, 0px));
+}
 
 .sun-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .result-card { margin-top: 12px; padding: 12px; border-radius: 14px; background: rgba(255,255,255,0.05); }
@@ -517,7 +644,8 @@ button { cursor: pointer; }
 .stage.capturing .tribute-chip,
 .stage.capturing .tribute-float,
 .stage.capturing .recibimiento-dock,
-.stage.capturing .recibimiento-chip {
+.stage.capturing .recibimiento-chip,
+.stage.capturing .abono-hud-chip {
   display: none !important;
 }
 
@@ -992,6 +1120,24 @@ button { cursor: pointer; }
     bottom: max(10px, env(safe-area-inset-bottom));
   }
   .seat-action-bar button { padding: 8px 10px; font-size: 12px; }
+  .stage > .abono-hud-chip {
+    left: 8px;
+    right: 8px;
+    transform: none;
+    max-width: none;
+    justify-content: center;
+    bottom: calc(118px + env(safe-area-inset-bottom, 0px));
+    white-space: normal;
+    text-align: center;
+  }
+  .stage.seat-nav-standing > .abono-hud-chip {
+    bottom: calc(196px + env(safe-area-inset-bottom, 0px));
+  }
+  .abono-price { font-size: 28px; }
+  .abono-card { padding: 10px 12px 12px; }
+  .abono-card-head { flex-direction: column; }
+  .modal a.abono-cta, .abono-cta { width: 100%; }
+  .modal:has(.abono-card) { max-height: min(86vh, 780px); }
   .seat-stand-badge {
     left: 8px;
     right: 8px;
