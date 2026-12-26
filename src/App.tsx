@@ -9,9 +9,11 @@ import { RecibimientoDock } from './components/RecibimientoDock'
 import { AbonoPriceChip, AbonoPricingCard, abonoMapCaption } from './components/AbonoPricingCard'
 import { TributeCard } from './components/TributeCard'
 import { SunComparePanel, type CompareRowSample } from './components/SunCompare'
+import { SunWeatherPanel } from './components/SunWeather'
 import { MATCH_GOALS } from './data/matchGoals'
 import { TRIBUTE_MILESTONES, TRIBUTE_POI_ID, type TributeOpenSource } from './data/tribute'
-import { COMPARE_DAY_END, COMPARE_DAY_START, COMPARE_DAY_STEP, defaultMatchDate, limaDate, representativeRows, sampleSun, sunsetLabel, statusLabel, type SunStatus } from './lib/sun'
+import { COMPARE_DAY_END, COMPARE_DAY_START, COMPARE_DAY_STEP, defaultMatchDate, limaDate, representativeRows, sampleSun, sunsetLabel, weatherCoverNote, weatherSkyNote, weatherStatusLabel, type SunStatus } from './lib/sun'
+import { fetchLimaForecast, liveWeatherBadge, resolveLiveWeather, WEATHER_FETCH_ERROR, type LimaForecast, type LimaSky } from './lib/weather'
 import { Vector3 } from 'three'
 import { GallardoEngine, type LightPreset, type ReceptionCamera, type SeatNavHud } from './three/engine'
 import type { GoalReplayHud } from './three/goalReplay'
@@ -84,6 +86,16 @@ export default function App() {
   const [timeline, setTimeline] = useState<Array<{ minutes: number; status: SunStatus }>>([])
   const [compareRows, setCompareRows] = useState(false)
   const [compareSamples, setCompareSamples] = useState<CompareRowSample[]>([])
+  const [sky, setSky] = useState<LimaSky>('despejado')
+  const [liveWeather, setLiveWeather] = useState(false)
+  const [liveBusy, setLiveBusy] = useState(false)
+  const [liveBadge, setLiveBadge] = useState('')
+  const [weatherMessage, setWeatherMessage] = useState('')
+  const forecastRef = useRef<LimaForecast | null>(null)
+  const liveWeatherRef = useRef(false)
+  liveWeatherRef.current = liveWeather
+  const skyRef = useRef<LimaSky>('despejado')
+  skyRef.current = sky
   const [firstPerson, setFirstPerson] = useState(false)
   const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d')
   const [tourOn, setTourOn] = useState(false)
@@ -189,6 +201,7 @@ export default function App() {
       engine.setDateTime(date, minutes, shared.preset as LightId | undefined)
     }
     engine.setPreset(preset)
+    engine.setWeather(skyRef.current)
     if (shared.minutes != null) engine.setDateTime(date, shared.minutes, preset)
     if (shared.matchday) engine.setMatchday(true)
     ambienceRef.current.setMatchday(Boolean(shared.matchday))
@@ -553,6 +566,65 @@ export default function App() {
     if (current) setPreset(current.preset)
   }
 
+  const applySky = (next: LimaSky, source: 'manual' | 'open_meteo') => {
+    setSky(next)
+    engineRef.current?.setWeather(next)
+    trackEvent('sun_weather_select', { weather: next, source })
+  }
+
+  const applyForecastToSky = (iso: string, mins: number, forecast: LimaForecast | null, trackFetch: boolean) => {
+    const resolved = resolveLiveWeather(forecast, iso, mins)
+    if (trackFetch) trackEvent('sun_weather_live_fetch', { status: resolved.status })
+    if (resolved.status !== 'ok' || !resolved.sky || !resolved.sample) {
+      setLiveBadge('')
+      setWeatherMessage(resolved.message ?? WEATHER_FETCH_ERROR)
+      return
+    }
+    setLiveBadge(liveWeatherBadge(resolved.sample))
+    setWeatherMessage('')
+    if (resolved.sky !== skyRef.current) applySky(resolved.sky, 'open_meteo')
+    else engineRef.current?.setWeather(resolved.sky)
+  }
+
+  const syncLiveWeather = async (iso: string, mins: number, forceFetch = false) => {
+    if (!liveWeatherRef.current && !forceFetch) return
+    if (forecastRef.current && !forceFetch) {
+      applyForecastToSky(iso, mins, forecastRef.current, false)
+      return
+    }
+    setLiveBusy(true)
+    try {
+      const forecast = await fetchLimaForecast()
+      forecastRef.current = forecast
+      applyForecastToSky(iso, mins, forecast, true)
+    } catch {
+      forecastRef.current = null
+      applyForecastToSky(iso, mins, null, true)
+    } finally {
+      setLiveBusy(false)
+    }
+  }
+
+  const selectSky = (next: LimaSky) => {
+    setLiveWeather(false)
+    liveWeatherRef.current = false
+    setLiveBadge('')
+    setWeatherMessage('')
+    applySky(next, 'manual')
+  }
+
+  const toggleLiveWeather = () => {
+    const next = !liveWeather
+    setLiveWeather(next)
+    liveWeatherRef.current = next
+    if (!next) {
+      setLiveBadge('')
+      setWeatherMessage('')
+      return
+    }
+    void syncLiveWeather(date, minutes, true)
+  }
+
   const openSun = () => {
     const next = currentSeat()
     if (next) setSeat(next)
@@ -586,6 +658,7 @@ export default function App() {
     applyLiveClock(date, next)
     refreshSun(seat ?? currentSeat(), date, next)
     refreshCompare(date, next, false)
+    if (liveWeather) void syncLiveWeather(date, next)
   }
 
   const onSectorPick = (id: string) => {
@@ -900,7 +973,7 @@ export default function App() {
             <>
               <p>{subtitle}</p>
               <div className="context-row">
-                <span className={`badge ${sunStatus}`}>{statusLabel(sunStatus)}</span>
+                <span className={`badge ${sunStatus} ${sky}`}>{weatherStatusLabel(sunStatus, sky)}</span>
                 <button className="chip" onClick={openSun}>¿Me da el sol?</button>
               </div>
               {seat && (
@@ -1312,7 +1385,7 @@ export default function App() {
                     </label>
                     <p className="note">{sector.note}</p>
                     <p className="estimate-badge">Filas y asientos estimados · pendiente de calibrar con el mapa en vivo de Joinnus</p>
-                    <p className="note">Estado de sol ahora: {statusLabel(engineRef.current?.sunStatusAt(currentSeat()?.eye ?? fallbackPoint(), date, minutes) ?? 'directo')}</p>
+                    <p className="note">Estado de sol ahora: {weatherStatusLabel(engineRef.current?.sunStatusAt(currentSeat()?.eye ?? fallbackPoint(), date, minutes) ?? 'directo', sky)}</p>
                     <button className="primary" onClick={() => viewSeat(false)}>Ver desde aquí</button>
                     <button onClick={walkToSeat}>Caminar hasta mi butaca</button>
                     <button onClick={() => viewSeat(true)}>Caminar desde aquí</button>
@@ -1339,6 +1412,7 @@ export default function App() {
                       if (compareRows) applyLiveClock(nextDate, minutes)
                       refreshSun(seat ?? currentSeat(), nextDate, minutes)
                       if (compareRows) refreshCompare(nextDate, minutes, true)
+                      if (liveWeather) void syncLiveWeather(nextDate, minutes)
                     }} />
                   </label>
                   <label>Hora local · {minutesLabel(minutes)}
@@ -1348,17 +1422,31 @@ export default function App() {
                       if (compareRows) applyLiveClock(date, next)
                       refreshSun(seat ?? currentSeat(), date, next)
                       if (compareRows) refreshCompare(date, next, false)
+                      if (liveWeather) void syncLiveWeather(date, next)
                     }} />
                   </label>
                 </div>
+                <SunWeatherPanel
+                  sky={sky}
+                  liveOn={liveWeather}
+                  liveBusy={liveBusy}
+                  liveBadge={liveBadge}
+                  message={weatherMessage}
+                  onSelect={selectSky}
+                  onLive={toggleLiveWeather}
+                />
                 <div className="result-card">
                   <div className="kicker">{seat ? `${seat.sector} · Fila ${seat.fila}` : `${sector.name} · Fila ${fila}`}</div>
-                  <h3>{statusLabel(sunStatus)}</h3>
+                  <h3>{weatherStatusLabel(sunStatus, sky)}</h3>
                   <p className="note">
                     Sol a {Math.round(sampleSun(limaDate(date, minutes)).azimuthCompass)}° · Atardecer en Lima a las {sunsetLabel(date)}.
                   </p>
-                  <div className="timeline">
-                    {timeline.map((slot) => <i key={slot.minutes} className={slot.status} title={`${minutesLabel(slot.minutes)} · ${statusLabel(slot.status)}`} />)}
+                  <p className="note">{weatherSkyNote(sky)}</p>
+                  {weatherCoverNote(sunStatus, sky, seat?.tribuna ?? tribuna) && (
+                    <p className="note">{weatherCoverNote(sunStatus, sky, seat?.tribuna ?? tribuna)}</p>
+                  )}
+                  <div className={`timeline ${sky}`}>
+                    {timeline.map((slot) => <i key={slot.minutes} className={slot.status} title={`${minutesLabel(slot.minutes)} · ${weatherStatusLabel(slot.status, sky)}`} />)}
                   </div>
                   <div className="timeline-labels"><span>10:00</span><span>14:30</span><span>19:00</span></div>
                 </div>
@@ -1367,6 +1455,7 @@ export default function App() {
                   rows={compareSamples}
                   selectedFila={fila}
                   minutes={minutes}
+                  weather={sky}
                   minutesLabel={minutesLabel}
                   onToggle={toggleCompareRows}
                   onSelectRow={selectCompareRow}

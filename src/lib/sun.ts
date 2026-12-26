@@ -103,6 +103,38 @@ export function statusLabel(status: SunStatus): string {
   return 'De noche'
 }
 
+export function weatherStatusLabel(status: SunStatus, weather: 'despejado' | 'nublado' | 'garua'): string {
+  if (status === 'noche') return 'De noche'
+  if (weather === 'garua') return 'Sin sol directo · garúa limeña'
+  if (weather === 'nublado' && status === 'directo') return 'Sol filtrado (nublado)'
+  if (weather === 'nublado' && status === 'parcial') return 'Luz difusa · cielo nublado'
+  return statusLabel(status)
+}
+
+export function weatherCoverNote(
+  status: SunStatus,
+  weather: 'despejado' | 'nublado' | 'garua',
+  tribuna?: string,
+): string {
+  if (weather !== 'garua' || status === 'noche') return ''
+  if (status === 'sombra') return 'Bajo techo en Occidente · la cubierta te cubre de la garúa.'
+  if (tribuna === 'Oriente') return 'Descubierto en Oriente · la garúa cae sobre la tribuna.'
+  if (tribuna === 'Popular') return 'Descubierto en Popular Norte · la garúa cae sobre la tribuna.'
+  if (tribuna === 'Occidente' && status === 'parcial') {
+    return 'Parcialmente bajo techo en Occidente · la cubierta corta parte de la garúa.'
+  }
+  if (tribuna === 'Occidente') {
+    return 'Descubierto en esta fila de Occidente · las filas de frente quedan a la intemperie y el techo cubre más atrás.'
+  }
+  return 'Descubierto · Oriente, Popular Norte o filas de frente quedan a la intemperie.'
+}
+
+export function weatherSkyNote(weather: 'despejado' | 'nublado' | 'garua'): string {
+  if (weather === 'nublado') return 'Cielo nublado · panza de burro. La sombra del techo sigue siendo geométrica.'
+  if (weather === 'garua') return 'Garúa limeña · llovizna costera. El techo de Occidente importa más que el sol.'
+  return 'Cielo despejado · sol directo y sombras nítidas.'
+}
+
 export const COMPARE_DAY_START = 7 * 60
 export const COMPARE_DAY_END = 18 * 60 + 30
 export const COMPARE_DAY_STEP = 15
@@ -112,6 +144,14 @@ export function compareStatusLabel(status: SunStatus): string {
   if (status === 'parcial') return 'Sol parcial'
   if (status === 'directo') return 'Sol directo'
   return 'Noche'
+}
+
+export function compareWeatherLabel(status: SunStatus, weather: 'despejado' | 'nublado' | 'garua'): string {
+  if (status === 'noche') return 'Noche'
+  if (weather === 'garua') return status === 'sombra' ? 'Bajo techo · garúa' : 'Descubierto · garúa'
+  if (weather === 'nublado' && status === 'directo') return 'Sol filtrado'
+  if (weather === 'nublado' && status === 'parcial') return 'Luz difusa'
+  return compareStatusLabel(status)
 }
 
 export function compareMarkerRatio(minutes: number): number {

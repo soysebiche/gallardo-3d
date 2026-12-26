@@ -2,7 +2,9 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { POIS, SPONSORS, type Poi } from '../data/catalog'
 import { limaDate, sampleSun, type SunStatus } from '../lib/sun'
+import type { LimaSky } from '../lib/weather'
 import { createAtmosphere, type AtmosphereHandles } from './environment'
+import { GaruaDrizzle } from './drizzle'
 import { HALF_L, HALF_W, pitchToWorld, worldToPitch, yawFromPitch } from './frame'
 import { GoalReplay, type GoalReplayHud } from './goalReplay'
 import { LiveMatch, type LiveMatchHud } from './liveMatch'
@@ -135,6 +137,17 @@ export class GallardoEngine {
   private dateIso: string
   private minutes: number
   private preset: LightPreset = 'tarde'
+  private weather: LimaSky = 'despejado'
+  private cloudMix = 0
+  private garuaMix = 0
+  private weatherSettled = true
+  private lastSunDir = new THREE.Vector3(0, 1, 0)
+  private lastNight = false
+  private baseSunIntensity = 2.15
+  private baseHemiIntensity = 0.56
+  private baseAmbientIntensity = 0.08
+  private baseExposure = 0.94
+  private drizzle: GaruaDrizzle
   private nightMix = 0
   private targetNight = 0
   private onHeading: (heading: number) => void
@@ -284,6 +297,8 @@ export class GallardoEngine {
     })
 
     this.atmosphere = createAtmosphere(this.renderer, this.scene, this.world.floodPositions)
+    this.drizzle = new GaruaDrizzle(this.mobile)
+    this.scene.add(this.drizzle.points)
 
     this.bind()
     this.resize()
@@ -296,6 +311,7 @@ export class GallardoEngine {
     cancelAnimationFrame(this.raf)
     this.controls.dispose()
     this.atmosphere.dispose()
+    this.drizzle.dispose()
     this.goalReplay.dispose()
     this.pitchPlay.dispose()
     this.liveMatch.dispose()
@@ -576,6 +592,17 @@ export class GallardoEngine {
       this.minutes = typeof value === 'number' ? value : this.minutes
     }
     this.applySun(false)
+  }
+
+  setWeather(weather: LimaSky): void {
+    if (this.weather === weather) return
+    this.weather = weather
+    this.weatherSettled = false
+    this.applySun(false)
+  }
+
+  getWeather(): LimaSky {
+    return this.weather
   }
 
   setDateTime(dateIso: string, minutes: number, preset?: LightPreset): void {
@@ -1050,8 +1077,50 @@ export class GallardoEngine {
       this.ambient.intensity = 0.16
       this.renderer.toneMappingExposure = 0.92
     }
-    this.atmosphere.update(this.preset, sun.direction, night)
+    this.baseSunIntensity = this.sun.intensity
+    this.baseHemiIntensity = this.hemi.intensity
+    this.baseAmbientIntensity = this.ambient.intensity
+    this.baseExposure = this.renderer.toneMappingExposure
+    this.lastSunDir.copy(sun.direction)
+    this.lastNight = night
+    this.applyWeatherOverlay()
+    if (this.weatherSettled) this.atmosphere.update(this.preset, sun.direction, night, this.weather)
+    else this.atmosphere.applyWeatherMix(this.cloudMix, this.garuaMix, night, this.preset)
     this.syncScoreboardGlow(night)
+  }
+
+  private applyWeatherOverlay(): void {
+    const cloud = this.cloudMix
+    const rain = this.garuaMix
+    const night = this.lastNight
+    const sunScale = night
+      ? 1
+      : THREE.MathUtils.lerp(THREE.MathUtils.lerp(1, 0.38, cloud), 0.2, rain)
+    const hemiBoost = night
+      ? THREE.MathUtils.lerp(1, 1.08, Math.max(cloud, rain) * 0.35)
+      : THREE.MathUtils.lerp(THREE.MathUtils.lerp(1, 1.55, cloud), 1.72, rain)
+    const ambientBoost = night
+      ? THREE.MathUtils.lerp(0, 0.03, rain)
+      : THREE.MathUtils.lerp(THREE.MathUtils.lerp(0, 0.16, cloud), 0.2, rain)
+    this.sun.intensity = this.baseSunIntensity * sunScale
+    this.hemi.intensity = this.baseHemiIntensity * hemiBoost
+    this.ambient.intensity = this.baseAmbientIntensity + ambientBoost
+    this.renderer.toneMappingExposure = night
+      ? this.baseExposure
+      : this.baseExposure * THREE.MathUtils.lerp(THREE.MathUtils.lerp(1, 0.9, cloud), 0.82, rain)
+    this.sun.shadow.radius = THREE.MathUtils.lerp(1, night ? 2 : 5.5, Math.max(cloud, rain))
+    const wet = rain
+    this.world.pitch.roughness = THREE.MathUtils.lerp(0.9, 0.38, wet)
+    this.world.pitch.metalness = THREE.MathUtils.lerp(0, 0.12, wet)
+    this.world.pitch.color.setRGB(
+      THREE.MathUtils.lerp(1, 0.72, wet),
+      THREE.MathUtils.lerp(1, 0.78, wet),
+      THREE.MathUtils.lerp(1, 0.7, wet),
+    )
+    this.drizzle.setIntensity(rain)
+    if (!this.weatherSettled) {
+      this.atmosphere.applyWeatherMix(cloud, rain, night, this.preset)
+    }
   }
 
   private async loadModel(): Promise<void> {
@@ -1579,6 +1648,19 @@ export class GallardoEngine {
     this.raf = requestAnimationFrame(this.loop)
     const dt = Math.min(this.clock.getDelta(), 0.1)
     this.nightMix += (this.targetNight - this.nightMix) * Math.min(1, dt * 2.2)
+    const cloudTarget = this.weather === 'despejado' ? 0 : 1
+    const garuaTarget = this.weather === 'garua' ? 1 : 0
+    const weatherEase = Math.min(1, dt * 3.1)
+    this.cloudMix += (cloudTarget - this.cloudMix) * weatherEase
+    this.garuaMix += (garuaTarget - this.garuaMix) * weatherEase
+    if (Math.abs(this.cloudMix - cloudTarget) < 0.01) this.cloudMix = cloudTarget
+    if (Math.abs(this.garuaMix - garuaTarget) < 0.01) this.garuaMix = garuaTarget
+    this.applyWeatherOverlay()
+    if (!this.weatherSettled && this.cloudMix === cloudTarget && this.garuaMix === garuaTarget) {
+      this.atmosphere.settleWeather(this.lastSunDir, this.preset, this.lastNight, this.weather)
+      this.weatherSettled = true
+    }
+    this.drizzle.update(dt, this.lastNight || this.nightMix > 0.55)
     const floodPulse = this.reception.floodShimmer()
     this.floods.forEach((spot) => {
       spot.intensity = this.nightMix * 92 * floodPulse
