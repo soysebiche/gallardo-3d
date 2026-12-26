@@ -747,7 +747,7 @@ button { cursor: pointer; }
   left: 14px;
   bottom: 78px;
   z-index: 7;
-  width: min(520px, calc(100vw - 120px));
+  width: min(560px, calc(100vw - 120px));
   padding: 12px 14px 12px;
   border-radius: 18px;
   display: grid;
@@ -755,6 +755,25 @@ button { cursor: pointer; }
 }
 .goles-dock.flash {
   box-shadow: 0 0 0 1px rgba(245, 215, 110, 0.55), var(--shadow);
+}
+.goles-matches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.goles-matches button {
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  padding: 6px 9px;
+  color: #f4fbff;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.goles-matches button.active {
+  background: linear-gradient(180deg, #38bdf8, #00a8e8);
+  color: #04202c;
+  font-weight: 700;
 }
 .goles-dock-head {
   display: flex;
@@ -1215,10 +1234,11 @@ button { cursor: pointer; }
     width: auto;
     top: 132px;
     bottom: auto;
-    max-height: min(34vh, 268px);
+    max-height: min(46vh, 360px);
     overflow: auto;
     padding: 10px 12px;
   }
+  .goles-matches button { font-size: 10px; padding: 5px 8px; }
   .tribute-chip-bar { display: none; }
   .tribute-float {
     display: inline-flex;

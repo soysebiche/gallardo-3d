@@ -20,7 +20,7 @@ import {
 } from './pitchPlay'
 import { loadStadiumModel } from './model'
 import { ReceptionShow, receptionCameraPose, type ReceptionCamera } from './reception'
-import { ledSponsorTexture, receptionScoreboardTexture } from './textures'
+import { goalScoreboardTexture, ledSponsorTexture, receptionScoreboardTexture } from './textures'
 import {
   PITCH_LOOK,
   STAND_EYE_LIFT,
@@ -203,6 +203,8 @@ export class GallardoEngine {
   private crowdStanding = false
   private scoreboardIdleMap: THREE.Texture | null = null
   private receptionBoardMap: THREE.CanvasTexture | null = null
+  private goalBoardMap: THREE.CanvasTexture | null = null
+  private goalBoardKey = ''
   private seatNavMode: SeatNavMode | null = null
   private seatNavSeat: SeatRecord | null = null
   private seatNavNearest: SeatRecord | null = null
@@ -280,7 +282,10 @@ export class GallardoEngine {
     this.world = buildWorld()
     this.seats = this.world.seats
     this.scene.add(this.world.root)
-    this.goalReplay = new GoalReplay((hud) => this.onGoalReplay?.(hud))
+    this.goalReplay = new GoalReplay((hud) => {
+      this.syncGoalReplayScoreboard(hud)
+      this.onGoalReplay?.(hud)
+    })
     this.scene.add(this.goalReplay.root)
     this.pitchPlay = new PitchPlay({
       onHud: (hud) => this.onPitchPlay?.(hud),
@@ -340,6 +345,7 @@ export class GallardoEngine {
     this.liveMatch.dispose()
     this.reception.dispose()
     this.receptionBoardMap?.dispose()
+    this.goalBoardMap?.dispose()
     this.world.memorial.dispose()
     this.renderer.dispose()
     window.removeEventListener('resize', this.resize)
@@ -427,6 +433,10 @@ export class GallardoEngine {
 
   selectGoalReplay(index: number): void {
     this.goalReplay.select(index, true)
+  }
+
+  selectGoalMatch(matchId: string): void {
+    this.goalReplay.selectMatch(matchId, true)
   }
 
   setGoalReplayPlaying(playing: boolean): void {
@@ -1293,6 +1303,7 @@ export class GallardoEngine {
       this.modelReady = true
       this.syncScoreboardGlow(this.preset === 'noche')
       if (this.receptionOpen) this.applyReceptionScoreboard(true)
+      else if (this.goalReplay.isVisible()) this.syncGoalReplayScoreboard(this.goalReplay.hud())
       this.onProgress?.(1)
       this.onReady?.()
     } catch (error) {
@@ -1317,10 +1328,35 @@ export class GallardoEngine {
       if (!this.receptionBoardMap) this.receptionBoardMap = receptionScoreboardTexture()
       board.map = this.receptionBoardMap
       board.emissiveMap = this.receptionBoardMap
+    } else if (this.goalReplay.isVisible()) {
+      this.syncGoalReplayScoreboard(this.goalReplay.hud())
+      return
     } else if (this.scoreboardIdleMap) {
       board.map = this.scoreboardIdleMap
       board.emissiveMap = this.scoreboardIdleMap
     }
+    board.needsUpdate = true
+  }
+
+  private syncGoalReplayScoreboard(hud: GoalReplayHud): void {
+    const board = this.world.scoreboard
+    if (!board || this.receptionOpen) return
+    if (!hud.visible) {
+      if (this.scoreboardIdleMap) {
+        board.map = this.scoreboardIdleMap
+        board.emissiveMap = this.scoreboardIdleMap
+        board.needsUpdate = true
+      }
+      return
+    }
+    const key = `${hud.homeScore}-${hud.awayScore}-${hud.opponentBoard}`
+    if (this.goalBoardKey !== key || !this.goalBoardMap) {
+      this.goalBoardMap?.dispose()
+      this.goalBoardMap = goalScoreboardTexture(hud.homeScore, hud.awayScore, hud.opponentBoard)
+      this.goalBoardKey = key
+    }
+    board.map = this.goalBoardMap
+    board.emissiveMap = this.goalBoardMap
     board.needsUpdate = true
   }
 

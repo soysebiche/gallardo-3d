@@ -10,7 +10,7 @@ import { AbonoPriceChip, AbonoPricingCard, abonoMapCaption } from './components/
 import { TributeCard } from './components/TributeCard'
 import { SunComparePanel, type CompareRowSample } from './components/SunCompare'
 import { SunWeatherPanel } from './components/SunWeather'
-import { MATCH_GOALS } from './data/matchGoals'
+import { DEFAULT_MATCH_ID, goalByIndex, matchById } from './data/matchGoals'
 import { TRIBUTE_MILESTONES, TRIBUTE_POI_ID, type TributeOpenSource } from './data/tribute'
 import { COMPARE_DAY_END, COMPARE_DAY_START, COMPARE_DAY_STEP, defaultMatchDate, limaDate, representativeRows, sampleSun, sunsetLabel, weatherCoverNote, weatherSkyNote, weatherStatusLabel, type SunStatus } from './lib/sun'
 import { fetchLimaForecast, liveWeatherBadge, resolveLiveWeather, WEATHER_FETCH_ERROR, type LimaForecast, type LimaSky } from './lib/weather'
@@ -136,6 +136,7 @@ export default function App() {
   seatNavRef.current = seatNav
   const [golesOpen, setGolesOpen] = useState(false)
   const [golesHud, setGolesHud] = useState<GoalReplayHud>({
+    matchId: DEFAULT_MATCH_ID,
     index: 1,
     playing: false,
     speed: 1,
@@ -144,6 +145,9 @@ export default function App() {
     flash: false,
     homeScore: 0,
     awayScore: 0,
+    opponentShort: 'CIE',
+    opponentBoard: 'CIENCIANO',
+    visible: false,
   })
   const [tributeOpen, setTributeOpen] = useState(false)
   const [tributeYear, setTributeYear] = useState(TRIBUTE_MILESTONES[0].year)
@@ -751,11 +755,16 @@ export default function App() {
     setAsiento(1)
   }
 
-  const selectedGoal = MATCH_GOALS.find((item) => item.index === golesHud.index) ?? MATCH_GOALS[0]
+  const selectedMatch = matchById(golesHud.matchId)
+  const selectedGoal = goalByIndex(selectedMatch, golesHud.index)
 
-  const trackGoalPlay = (index: number) => {
-    const goal = MATCH_GOALS.find((item) => item.index === index) ?? MATCH_GOALS[0]
+  const trackGoalPlay = (index: number, matchId = golesHud.matchId) => {
+    const match = matchById(matchId)
+    const goal = goalByIndex(match, index)
     trackEvent('goal_replay_play', {
+      match_id: match.id,
+      match_year: match.year,
+      opponent: match.opponent,
       goal_index: goal.index,
       minute: goal.minute,
       scorer: goal.scorer,
@@ -789,6 +798,17 @@ export default function App() {
   const selectGoles = (index: number) => {
     engineRef.current?.selectGoalReplay(index)
     trackGoalPlay(index)
+  }
+
+  const selectGolesMatch = (matchId: string) => {
+    const match = matchById(matchId)
+    engineRef.current?.selectGoalMatch(match.id)
+    trackEvent('goals_match_select', {
+      match_id: match.id,
+      match_year: match.year,
+      opponent: match.opponent,
+    })
+    trackGoalPlay(1, match.id)
   }
 
   const toggleGolesPlay = () => {
@@ -1518,12 +1538,14 @@ export default function App() {
 
       {golesOpen && (
         <GolesDock
+          match={selectedMatch}
           goal={selectedGoal}
           playing={golesHud.playing}
           speed={golesHud.speed}
           homeScore={golesHud.homeScore}
           awayScore={golesHud.awayScore}
           flash={golesHud.flash}
+          onSelectMatch={selectGolesMatch}
           onSelect={selectGoles}
           onTogglePlay={toggleGolesPlay}
           onReplay={replayGoles}

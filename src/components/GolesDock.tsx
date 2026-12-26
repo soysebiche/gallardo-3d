@@ -1,12 +1,14 @@
-import { MATCH_GOALS, MATCH_HEADER, type MatchGoal } from '../data/matchGoals'
+import { GOLES_CAPTION, HISTORICAL_MATCHES, type HistoricalMatch, type MatchGoal } from '../data/matchGoals'
 
 interface GolesDockProps {
+  match: HistoricalMatch
   goal: MatchGoal
   playing: boolean
   speed: 0.5 | 1
   homeScore: number
   awayScore: number
   flash: boolean
+  onSelectMatch: (matchId: string) => void
   onSelect: (index: number) => void
   onTogglePlay: () => void
   onReplay: () => void
@@ -17,12 +19,14 @@ interface GolesDockProps {
 }
 
 export function GolesDock({
+  match,
   goal,
   playing,
   speed,
   homeScore,
   awayScore,
   flash,
+  onSelectMatch,
   onSelect,
   onTogglePlay,
   onReplay,
@@ -33,23 +37,38 @@ export function GolesDock({
 }: GolesDockProps) {
   return (
     <section className={`goles-dock glass ${flash ? 'flash' : ''}`} aria-label="Goles 3D">
+      <div className="goles-matches" role="tablist" aria-label="Partidos históricos">
+        {HISTORICAL_MATCHES.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={item.id === match.id}
+            className={item.id === match.id ? 'active' : ''}
+            onClick={() => onSelectMatch(item.id)}
+          >
+            {item.selectorLabel}
+          </button>
+        ))}
+      </div>
+
       <header className="goles-dock-head">
         <div>
-          <div className="kicker">Goles 3D</div>
-          <strong>{MATCH_HEADER.dateLine}</strong>
-          <p>{MATCH_HEADER.scoreLine}</p>
+          <div className="kicker">Goles 3D · {match.badge}</div>
+          <strong>{match.dateLine}</strong>
+          <p>{match.title}</p>
         </div>
         <div className="goles-live-score" aria-live="polite">
           <span>SC</span>
           <b>{homeScore}–{awayScore}</b>
-          <span>CIE</span>
+          <span>{match.opponentShort}</span>
         </div>
       </header>
 
       <div className="goles-chips" role="tablist" aria-label="Goles del partido">
-        {MATCH_GOALS.map((item) => (
+        {match.goals.map((item) => (
           <button
-            key={item.index}
+            key={`${match.id}-${item.index}`}
             type="button"
             role="tab"
             aria-selected={item.index === goal.index}
@@ -62,13 +81,14 @@ export function GolesDock({
       </div>
 
       <p className="goles-desc">
-        <b>{goal.minute}' {goal.scorer}</b>
+        <b>{goal.minuteLabel} {goal.scorer}</b>
         {' · '}
         {goal.score} · {goal.team}
         {goal.penalty ? ' · Penal' : ''}
+        {goal.assist ? ` · asist. ${goal.assist}` : ''}
         <span>{goal.description}</span>
       </p>
-      <p className="goles-note">{MATCH_HEADER.note}</p>
+      <p className="goles-note">{GOLES_CAPTION}</p>
 
       <div className="goles-controls">
         <button type="button" className="primary" onClick={onTogglePlay}>
