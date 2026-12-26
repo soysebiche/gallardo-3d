@@ -85,3 +85,5 @@ Novedades v3.0:
 - Recibimiento nocturno: modo Noche con hinchada en Occidente, Oriente y Popular Norte, humo y bengalas celestes, papel picado, cánticos de barra y exportación HD desde Compartir
 - Mi butaca muestra los precios verificados del Abono Socio PaSCión 2027 en Joinnus (24 dic 2026) y un enlace directo a la venta. Palco Platino, ExperienSCia Platino, CONADIS y Oriente Central no figuran en esa venta pública
 - ¿Me da el sol? incluye cielo de Lima: Despejado, Nublado (panza de burro) y Garúa, con clima real opcional vía Open-Meteo. La sombra del techo sigue siendo geométrica; el cielo cambia el confort, la luz 3D y la llovizna
+- Césped / Bajar al césped: primera persona a 1,72 m sobre el campo real, con balón, regate, disparo y detección de gol en los arcos Norte y Sur. Atajo `G`
+- Modo partido: simulación continua y liviana (celestes vs. rival) visible desde cualquier butaca; se oculta en Goles 3D y en el modo Césped

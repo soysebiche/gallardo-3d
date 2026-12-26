@@ -4,6 +4,7 @@ import { StadiumAmbience } from './lib/audio'
 import { composeShareUrl, readShareState, writeShareState, type LightId, type ShareState, type TribunaId } from './lib/share'
 import { ShareModal } from './components/ShareModal'
 import { GolesDock } from './components/GolesDock'
+import { PitchDock } from './components/PitchDock'
 import { RecibimientoDock } from './components/RecibimientoDock'
 import { AbonoPriceChip, AbonoPricingCard, abonoMapCaption } from './components/AbonoPricingCard'
 import { TributeCard } from './components/TributeCard'
@@ -16,6 +17,8 @@ import { fetchLimaForecast, liveWeatherBadge, resolveLiveWeather, WEATHER_FETCH_
 import { Vector3 } from 'three'
 import { GallardoEngine, type LightPreset, type ReceptionCamera, type SeatNavHud } from './three/engine'
 import type { GoalReplayHud } from './three/goalReplay'
+import type { LiveMatchHud } from './three/liveMatch'
+import type { PitchPlayHud } from './three/pitchPlay'
 import { seatBadgeLabel, walkPillLabel } from './three/seatNav'
 import type { SeatRecord } from './three/world'
 import { trackEvent } from './utils/analytics'
@@ -124,6 +127,20 @@ export default function App() {
   const [recibimientoConfetti, setRecibimientoConfetti] = useState(true)
   const [recibimientoAudio, setRecibimientoAudio] = useState(false)
   const recibimientoPrevRef = useRef<{ preset: LightPreset; matchday: boolean; ambience: boolean } | null>(null)
+  const [pitchOpen, setPitchOpen] = useState(false)
+  const pitchOpenRef = useRef(false)
+  pitchOpenRef.current = pitchOpen
+  const togglePitchRef = useRef<(() => void) | null>(null)
+  const [pitchHud, setPitchHud] = useState<PitchPlayHud>({
+    active: false,
+    goals: 0,
+    flash: false,
+    charge: 0,
+    lastEnd: null,
+  })
+  const [liveMatchOn, setLiveMatchOn] = useState(false)
+  const [liveMatchHud, setLiveMatchHud] = useState<LiveMatchHud>({ active: false, homeScore: 0, awayScore: 0 })
+  const pitchPrevFirstPerson = useRef(false)
 
   const poi = POIS.find((item) => item.id === poiId) ?? POIS[0]
   const sector = SECTORS.find((item) => item.id === sectorId) ?? SECTORS[2]
@@ -168,6 +185,10 @@ export default function App() {
           }
         },
         onGoalReplay: (hud) => setGolesHud(hud),
+        onPitchPlay: (hud) => setPitchHud(hud),
+        onPitchKick: (area) => trackEvent('pitch_ball_kick', { area }),
+        onPitchGoal: (end, goals) => trackEvent('pitch_goal_scored', { end, goals_count: goals }),
+        onLiveMatch: (hud) => setLiveMatchHud(hud),
         onMemorialClick: () => {
           if (!tributeOpenRef.current) openTributeRef.current?.('memorial_3d')
         },
@@ -249,7 +270,15 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) return
+      if (event.key === 'g' || event.key === 'G') {
+        event.preventDefault()
+        togglePitchRef.current?.()
+        return
+      }
       if (event.code !== 'Space' && event.key !== ' ') return
+      if (pitchOpenRef.current) return
       if (seatNavRef.current?.mode !== 'standing') return
       event.preventDefault()
       sitHere()
@@ -305,6 +334,7 @@ export default function App() {
       engineRef.current?.closeGoalReplay()
       setGolesOpen(false)
     }
+    if (pitchOpen) closePitch()
     if (recibimientoOpen) closeRecibimiento()
     if (engineRef.current?.isSeatNavActive()) engineRef.current.exitSeatNav()
     setModal(null)
@@ -350,6 +380,7 @@ export default function App() {
     }
     if (tributeOpen) closeTribute(false)
     if (recibimientoOpen) closeRecibimiento()
+    if (pitchOpen) closePitch()
     setPoiId(next.id)
     setSeat(null)
     engineRef.current?.highlightSeat(null)
@@ -658,6 +689,7 @@ export default function App() {
     }
     if (tributeOpen) closeTribute(false)
     if (recibimientoOpen) closeRecibimiento()
+    if (pitchOpen) closePitch()
     setModal(null)
     setGolesOpen(true)
     engineRef.current?.openGoalReplay(golesHud.index || 1)
@@ -726,6 +758,7 @@ export default function App() {
       setGolesOpen(false)
     }
     if (tributeOpen) closeTribute(false)
+    if (pitchOpen) closePitch()
     if (engineRef.current?.isSeatNavActive()) engineRef.current.exitSeatNav()
     setModal(null)
     setSeatNav(null)
@@ -747,6 +780,49 @@ export default function App() {
     if (ambience) ambienceRef.current.setReception(true)
     if (viewMode === '2d') setViewMode('3d')
     trackEvent('reception_mode_open')
+  }
+
+  const closePitch = () => {
+    engineRef.current?.exitPitchMode()
+    setPitchOpen(false)
+    setJoy({ x: 0, y: 0 })
+    engineRef.current?.setJoystick(0, 0)
+    const seated = engineRef.current?.isSeatNavActive() ?? false
+    setFirstPerson(seated || (engineRef.current?.isFirstPerson() ?? false))
+    if (!seated) setSeatNav(null)
+  }
+
+  const openPitch = () => {
+    if (tourOn) {
+      setTourOn(false)
+      setTourPlaying(false)
+    }
+    if (golesOpen) {
+      engineRef.current?.closeGoalReplay()
+      setGolesOpen(false)
+    }
+    if (tributeOpen) closeTribute(false)
+    if (recibimientoOpen) closeRecibimiento()
+    setModal(null)
+    pitchPrevFirstPerson.current = firstPerson
+    engineRef.current?.enterPitchMode()
+    setPitchOpen(true)
+    setFirstPerson(true)
+    setSeatNav(null)
+    if (viewMode === '2d') setViewMode('3d')
+    trackEvent('pitch_mode_enter')
+  }
+
+  const togglePitch = () => {
+    if (pitchOpenRef.current) closePitch()
+    else openPitch()
+  }
+  togglePitchRef.current = togglePitch
+
+  const toggleLiveMatch = () => {
+    const next = engineRef.current?.toggleLiveMatch() ?? !liveMatchOn
+    setLiveMatchOn(next)
+    trackEvent('live_match_mode_toggle', { active: next })
   }
 
   const closeRecibimiento = () => {
@@ -835,7 +911,7 @@ export default function App() {
     : poi.blurb
 
   return (
-    <div className={`stage ${capturing ? 'capturing' : ''} ${seatNav ? `seat-nav seat-nav-${seatNav.mode}` : ''} ${golesOpen ? 'goles-open' : ''} ${tributeOpen ? 'tribute-open' : ''} ${recibimientoOpen ? 'recibimiento-open' : ''}`}>
+    <div className={`stage ${capturing ? 'capturing' : ''} ${seatNav ? `seat-nav seat-nav-${seatNav.mode}` : ''} ${golesOpen ? 'goles-open' : ''} ${tributeOpen ? 'tribute-open' : ''} ${recibimientoOpen ? 'recibimiento-open' : ''} ${pitchOpen ? 'pitch-open' : ''} ${liveMatchOn ? 'live-match' : ''}`}>
       <canvas ref={canvasRef} />
 
       <div className="pins">
@@ -886,7 +962,7 @@ export default function App() {
         </div>
       </header>
 
-      {!firstPerson && !seatNav && !golesOpen && !tributeOpen && !recibimientoOpen && (
+      {!firstPerson && !seatNav && !golesOpen && !tributeOpen && !recibimientoOpen && !pitchOpen && (
         <aside className={`context glass ${contextOpen ? 'open' : 'collapsed'}`}>
           <button className="context-toggle" onClick={() => setContextOpen((v) => !v)} aria-expanded={contextOpen}>
             <span className="kicker">{seat ? 'Mi butaca' : `${poi.category} · ${poi.n} / ${POIS.length}`}</span>
@@ -908,7 +984,7 @@ export default function App() {
         </aside>
       )}
 
-      {!firstPerson && !tourOn && !seatNav && !tributeOpen && !recibimientoOpen && (
+      {!firstPerson && !tourOn && !seatNav && !tributeOpen && !recibimientoOpen && !pitchOpen && (
         <div className="bottom-actions">
           <button className="primary" onClick={() => {
             setModal('explora')
@@ -931,10 +1007,14 @@ export default function App() {
           }}>Goles</button>
           <button className="tribute-chip tribute-chip-bar" onClick={() => openTribute('hud')}>El Jet #11</button>
           <button className="recibimiento-chip" onClick={openRecibimiento}>Recibimiento</button>
+          <button className="cesped-chip" onClick={openPitch}>Césped</button>
+          <button className={`partido-chip ${liveMatchOn ? 'on' : ''}`} onClick={toggleLiveMatch}>
+            {liveMatchOn ? 'Partido · on' : 'Partido'}
+          </button>
         </div>
       )}
 
-      {!firstPerson && !tourOn && !seatNav && !golesOpen && !tributeOpen && !recibimientoOpen && (
+      {!firstPerson && !tourOn && !seatNav && !golesOpen && !tributeOpen && !recibimientoOpen && !pitchOpen && (
         <button className="tribute-chip tribute-float glass" onClick={() => openTribute('hud')}>El Jet #11</button>
       )}
 
@@ -1001,7 +1081,7 @@ export default function App() {
         </div>
       )}
 
-      {firstPerson && !seatNav && (
+      {firstPerson && !seatNav && !pitchOpen && (
         <>
           <button className="walk-exit glass" onClick={() => {
             engineRef.current?.exitFirstPerson()
@@ -1014,6 +1094,7 @@ export default function App() {
           {!golesOpen && (
             <button className="goles-float glass" onClick={openGoles}>Goles</button>
           )}
+          <button className="cesped-float glass" onClick={openPitch}>Césped</button>
           <div className="walk-pills">
             {WALK_SPOTS.map((spot) => (
               <button key={spot.id} className="glass" onClick={() => enterWalk(spot.id)}>{spot.name}</button>
@@ -1079,6 +1160,10 @@ export default function App() {
             }}>Levantarme</button>
             <button onClick={() => engineRef.current?.lookAtPitch()}>Ver campo</button>
             {!golesOpen && <button onClick={openGoles}>Goles</button>}
+            <button onClick={openPitch}>Césped</button>
+            <button className={liveMatchOn ? 'on' : ''} onClick={toggleLiveMatch}>
+              {liveMatchOn ? 'Partido · on' : 'Partido'}
+            </button>
             <button onClick={leaveStand}>Salir de la grada</button>
           </div>
           {seatNav.mode === 'standing' && (
@@ -1136,6 +1221,35 @@ export default function App() {
 
       {golesOpen && golesHud.flash && (
         <div className="goles-flash" role="status">¡GOOOOL!</div>
+      )}
+
+      {pitchOpen && (
+        <PitchDock
+          goals={pitchHud.goals}
+          charge={pitchHud.charge}
+          joy={joy}
+          onJoy={(x, y) => {
+            setJoy({ x, y })
+            engineRef.current?.setJoystick(x, y)
+          }}
+          onKickStart={() => engineRef.current?.beginPitchKick()}
+          onKickEnd={() => engineRef.current?.releasePitchKick()}
+          onResetBall={() => engineRef.current?.resetPitchBall()}
+          onPenalty={() => engineRef.current?.goPitchPenalty()}
+          onExit={closePitch}
+        />
+      )}
+
+      {pitchOpen && pitchHud.flash && (
+        <div className="goles-flash pitch-flash" role="status">¡GOOOOL EN EL GALLARDO!</div>
+      )}
+
+      {liveMatchOn && !pitchOpen && !golesOpen && !tributeOpen && !recibimientoOpen && (
+        <div className="live-match-pill glass" role="status">
+          <span>En vivo</span>
+          <b>SC {liveMatchHud.homeScore}–{liveMatchHud.awayScore} RIV</b>
+          <button type="button" onClick={toggleLiveMatch}>Cerrar</button>
+        </div>
       )}
 
       {tributeOpen && (

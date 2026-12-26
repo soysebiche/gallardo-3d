@@ -78,6 +78,17 @@ button { cursor: pointer; }
   color: #04202c !important;
   background: linear-gradient(180deg, #7dd3fc, #38bdf8) !important;
 }
+.cesped-chip,
+.partido-chip {
+  border-color: rgba(134, 239, 172, 0.55) !important;
+  font-weight: 700;
+}
+.partido-chip.on,
+.seat-action-bar button.on {
+  background: linear-gradient(180deg, #38bdf8, #00a8e8);
+  color: #04202c;
+  font-weight: 700;
+}
 
 .context {
   position: absolute;
@@ -715,7 +726,15 @@ button { cursor: pointer; }
 .stage.capturing .tribute-float,
 .stage.capturing .recibimiento-dock,
 .stage.capturing .recibimiento-chip,
-.stage.capturing .abono-hud-chip {
+.stage.capturing .abono-hud-chip,
+.stage.capturing .pitch-dock,
+.stage.capturing .pitch-top,
+.stage.capturing .pitch-joy,
+.stage.capturing .pitch-flash,
+.stage.capturing .live-match-pill,
+.stage.capturing .cesped-chip,
+.stage.capturing .cesped-float,
+.stage.capturing .partido-chip {
   display: none !important;
 }
 
@@ -1232,6 +1251,135 @@ button { cursor: pointer; }
   .dpad { display: grid; right: 8px; bottom: 18px; }
 }
 
+.cesped-float {
+  position: absolute;
+  top: 78px;
+  left: 92px;
+  z-index: 6;
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 7px 10px;
+  font-size: 12px;
+}
+.live-match-pill {
+  position: absolute;
+  top: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+.live-match-pill span { color: #86efac; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.live-match-pill button {
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 11px;
+}
+.pitch-top {
+  position: absolute;
+  top: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.live-match-pill { white-space: nowrap; }
+.pitch-top button,
+.pitch-dock button {
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  padding: 7px 12px;
+  color: #f4fbff;
+  white-space: nowrap;
+}
+.pitch-dock {
+  position: absolute;
+  left: 50%;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 999px;
+  max-width: min(640px, calc(100vw - 24px));
+}
+.pitch-kick {
+  position: relative;
+  overflow: hidden;
+  min-width: 92px;
+  background: linear-gradient(180deg, #38bdf8, #00a8e8) !important;
+  color: #04202c !important;
+  font-weight: 700;
+}
+.pitch-kick i {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 4px;
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(4, 32, 44, 0.55);
+  transform-origin: left center;
+}
+.pitch-joy { bottom: 96px; }
+.stage.pitch-open .attrib,
+.stage.pitch-open .pins,
+.stage.pitch-open .hud,
+.stage.pitch-open .walk-pills,
+.stage.pitch-open .walk-exit,
+.stage.pitch-open .goles-float,
+.stage.pitch-open .cesped-float { display: none; }
+.pitch-flash { font-size: clamp(22px, 5.4vw, 52px); }
+
+@media (max-width: 860px) {
+  .cesped-float { top: 64px; left: 78px; }
+  .live-match-pill,
+  .pitch-top {
+    top: 132px;
+    max-width: calc(100vw - 16px);
+    white-space: nowrap;
+    font-size: 12px;
+    padding: 6px 8px;
+  }
+  .pitch-top span { display: none; }
+  .pitch-dock {
+    left: 8px;
+    right: 8px;
+    transform: none;
+    max-width: none;
+    justify-content: center;
+    flex-wrap: wrap;
+    border-radius: 18px;
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .pitch-joy { bottom: 118px; }
+  .stage.pitch-open .joystick.pitch-joy { display: block; }
+  .bottom-actions { right: 58px; }
+  .bottom-actions button { padding: 7px 8px; font-size: 11px; }
+  .context { bottom: 132px; }
+}
+
+@media (min-width: 861px) {
+  .pitch-joy { display: none; }
+}
+
 @media (max-width: 420px) {
   .orbit { display: none; }
   .context { bottom: 96px; }
@@ -1241,4 +1389,8 @@ button { cursor: pointer; }
   .tribute-float { top: 142px; }
   .stage.tribute-open .hud { top: 142px; }
   .recibimiento-dock { top: 150px; }
+  .live-match-pill,
+  .pitch-top { top: 128px; }
+  .bottom-actions { right: 50px; }
+  .context { bottom: 138px; }
 }
