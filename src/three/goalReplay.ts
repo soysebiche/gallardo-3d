@@ -1,8 +1,22 @@
 import * as THREE from 'three'
-import { MATCH_GOALS, scoreBefore, type MatchGoal } from '../data/matchGoals'
+import {
+  CRISTAL_KIT,
+  DEFAULT_MATCH_ID,
+  GK_AWAY_KIT,
+  GK_CRISTAL_KIT,
+  goalByIndex,
+  kitForTeam,
+  matchById,
+  scoreBefore,
+  type HistoricalMatch,
+  type KitPalette,
+  type MatchGoal,
+} from '../data/matchGoals'
 import { HALF_L, pitchToWorld, yawFromPitch } from './frame'
+import { actorLabel, sequenceFor, type ActorPath, type Keyframe, type Sequence } from './goalSequences'
 
 export interface GoalReplayHud {
+  matchId: string
   index: number
   playing: boolean
   speed: 0.5 | 1
@@ -11,27 +25,9 @@ export interface GoalReplayHud {
   flash: boolean
   homeScore: number
   awayScore: number
-}
-
-interface Keyframe {
-  t: number
-  u: number
-  v: number
-  y: number
-}
-
-interface ActorPath {
-  id: string
-  keys: Keyframe[]
-  dive?: { t0: number; t1: number; v: number }
-}
-
-interface Sequence {
-  duration: number
-  ball: Keyframe[]
-  actors: ActorPath[]
-  shotAt: number
-  netAt: number
+  opponentShort: string
+  opponentBoard: string
+  visible: boolean
 }
 
 interface PlayerRig {
@@ -43,16 +39,9 @@ interface PlayerRig {
   leftArm: THREE.Mesh
   rightArm: THREE.Mesh
   label: THREE.Sprite | null
-  kit: KitKind
 }
 
-type KitKind = 'cristal' | 'cienciano' | 'gk-cristal' | 'gk-cienciano'
-
 const BALL_R = 0.13
-const GROUND_Y = 0.09 + BALL_R
-const NET_DEPTH = 1.55
-const SOUTH_U = -HALF_L
-const NORTH_U = HALF_L
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t
@@ -138,24 +127,16 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.closePath()
 }
 
-function kitColors(kit: KitKind): { shirt: number; shorts: number; socks: number; accent: string } {
-  if (kit === 'cristal') return { shirt: 0x00a8e8, shorts: 0xf4fbff, socks: 0x00a8e8, accent: '#7dd3fc' }
-  if (kit === 'cienciano') return { shirt: 0xd0122d, shorts: 0xf8fafc, socks: 0xd0122d, accent: '#fecaca' }
-  if (kit === 'gk-cristal') return { shirt: 0x14532d, shorts: 0x052e16, socks: 0x86efac, accent: '#bbf7d0' }
-  return { shirt: 0xf59e0b, shorts: 0x1f2937, socks: 0xfbbf24, accent: '#fde68a' }
-}
-
 function makeLimb(material: THREE.Material, radius: number, length: number): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(radius, length, 3, 8), material)
   mesh.castShadow = true
   return mesh
 }
 
-function createPlayer(id: string, kit: KitKind, label?: string): PlayerRig {
-  const colors = kitColors(kit)
-  const shirt = new THREE.MeshStandardMaterial({ color: colors.shirt, roughness: 0.48, metalness: 0.04 })
-  const shorts = new THREE.MeshStandardMaterial({ color: colors.shorts, roughness: 0.55 })
-  const socks = new THREE.MeshStandardMaterial({ color: colors.socks, roughness: 0.5 })
+function createPlayer(id: string, kit: KitPalette, label?: string): PlayerRig {
+  const shirt = new THREE.MeshStandardMaterial({ color: kit.shirt, roughness: 0.48, metalness: 0.04 })
+  const shorts = new THREE.MeshStandardMaterial({ color: kit.shorts, roughness: 0.55 })
+  const socks = new THREE.MeshStandardMaterial({ color: kit.socks, roughness: 0.5 })
   const skin = new THREE.MeshStandardMaterial({ color: 0xc9956c, roughness: 0.62 })
   const root = new THREE.Group()
   const body = new THREE.Group()
@@ -188,7 +169,7 @@ function createPlayer(id: string, kit: KitKind, label?: string): PlayerRig {
 
   let sprite: THREE.Sprite | null = null
   if (label) {
-    const map = labelTexture(label, colors.accent)
+    const map = labelTexture(label, kit.accent)
     sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false }))
     sprite.scale.set(2.35, 0.7, 1)
     sprite.position.y = 2.18
@@ -196,367 +177,21 @@ function createPlayer(id: string, kit: KitKind, label?: string): PlayerRig {
     root.add(sprite)
   }
 
-  return { id, root, body, leftLeg, rightLeg, leftArm, rightArm, label: sprite, kit }
+  return { id, root, body, leftLeg, rightLeg, leftArm, rightArm, label: sprite }
 }
 
-function endSign(goal: MatchGoal): 1 | -1 {
-  return goal.end === 'north' ? 1 : -1
-}
-
-function goalU(goal: MatchGoal): number {
-  return goal.end === 'north' ? NORTH_U : SOUTH_U
-}
-
-function fromGoal(goal: MatchGoal, meters: number): number {
-  return goalU(goal) - endSign(goal) * meters
-}
-
-function penaltyU(goal: MatchGoal): number {
-  return fromGoal(goal, 11)
-}
-
-function sequenceFor(goal: MatchGoal): Sequence {
-  const g = goalU(goal)
-  const dir = endSign(goal)
-  const box = fromGoal(goal, 12.5)
-  const six = fromGoal(goal, 5.2)
-  const net = g + dir * NET_DEPTH
-  const pen = penaltyU(goal)
-
-  if (goal.index === 1) {
-    return {
-      duration: 6.4,
-      shotAt: 0.62,
-      netAt: 0.8,
-      ball: [
-        { t: 0, u: fromGoal(goal, 28), v: -7.4, y: GROUND_Y },
-        { t: 0.22, u: fromGoal(goal, 26.2), v: -6.6, y: GROUND_Y },
-        { t: 0.4, u: fromGoal(goal, 16.4), v: 1.6, y: 0.55 },
-        { t: 0.52, u: box, v: 2.4, y: GROUND_Y },
-        { t: 0.62, u: fromGoal(goal, 10.4), v: 1.8, y: GROUND_Y },
-        { t: 0.72, u: fromGoal(goal, 3.4), v: 0.6, y: 1.35 },
-        { t: 0.8, u: net, v: -1.15, y: 0.92 },
-        { t: 1, u: net + dir * 0.08, v: -1.05, y: 0.28 },
-      ],
-      actors: [
-        {
-          id: 'tvara',
-          keys: [
-            { t: 0, u: fromGoal(goal, 28.4), v: -7.6, y: 0 },
-            { t: 0.22, u: fromGoal(goal, 26.4), v: -6.8, y: 0 },
-            { t: 0.4, u: fromGoal(goal, 25.2), v: -6.2, y: 0 },
-            { t: 1, u: fromGoal(goal, 24.4), v: -5.4, y: 0 },
-          ],
-        },
-        {
-          id: 'iberico',
-          keys: [
-            { t: 0, u: fromGoal(goal, 22), v: 6.2, y: 0 },
-            { t: 0.28, u: fromGoal(goal, 16.8), v: 3.4, y: 0 },
-            { t: 0.5, u: box, v: 2.5, y: 0 },
-            { t: 0.62, u: fromGoal(goal, 10.6), v: 1.9, y: 0 },
-            { t: 0.78, u: six, v: 0.8, y: 0 },
-            { t: 1, u: fromGoal(goal, 6.4), v: 0.2, y: 0 },
-          ],
-        },
-        {
-          id: 'gk',
-          keys: [
-            { t: 0, u: fromGoal(goal, 0.7), v: 0, y: 0 },
-            { t: 0.62, u: fromGoal(goal, 0.55), v: 0.1, y: 0 },
-            { t: 0.8, u: fromGoal(goal, 0.35), v: 2.35, y: 0 },
-            { t: 1, u: fromGoal(goal, 0.4), v: 2.45, y: 0 },
-          ],
-          dive: { t0: 0.64, t1: 0.8, v: 2.4 },
-        },
-        {
-          id: 'def-a',
-          keys: [
-            { t: 0, u: fromGoal(goal, 14.2), v: -3.4, y: 0 },
-            { t: 0.55, u: fromGoal(goal, 11.4), v: -1.2, y: 0 },
-            { t: 1, u: fromGoal(goal, 9.6), v: -0.4, y: 0 },
-          ],
-        },
-        {
-          id: 'def-b',
-          keys: [
-            { t: 0, u: fromGoal(goal, 18.5), v: 8.4, y: 0 },
-            { t: 1, u: fromGoal(goal, 13.2), v: 5.6, y: 0 },
-          ],
-        },
-      ],
-    }
-  }
-
-  if (goal.index === 2) {
-    return {
-      duration: 6.1,
-      shotAt: 0.58,
-      netAt: 0.76,
-      ball: [
-        { t: 0, u: pen - dir * 0.15, v: 0.05, y: GROUND_Y },
-        { t: 0.5, u: pen, v: 0, y: GROUND_Y },
-        { t: 0.58, u: pen + dir * 0.2, v: 0, y: GROUND_Y },
-        { t: 0.68, u: fromGoal(goal, 4.2), v: -1.55, y: 1.15 },
-        { t: 0.76, u: net, v: -2.35, y: 0.78 },
-        { t: 1, u: net + dir * 0.05, v: -2.2, y: 0.26 },
-      ],
-      actors: [
-        {
-          id: 'barcos',
-          keys: [
-            { t: 0, u: pen - dir * 4.4, v: 0.35, y: 0 },
-            { t: 0.42, u: pen - dir * 1.3, v: 0.12, y: 0 },
-            { t: 0.58, u: pen - dir * 0.35, v: 0.05, y: 0 },
-            { t: 0.78, u: pen + dir * 1.6, v: -0.4, y: 0 },
-            { t: 1, u: fromGoal(goal, 8.2), v: -1.1, y: 0 },
-          ],
-        },
-        {
-          id: 'gk',
-          keys: [
-            { t: 0, u: fromGoal(goal, 0.65), v: 0, y: 0 },
-            { t: 0.58, u: fromGoal(goal, 0.5), v: 0, y: 0 },
-            { t: 0.76, u: fromGoal(goal, 0.3), v: 2.45, y: 0 },
-            { t: 1, u: fromGoal(goal, 0.35), v: 2.55, y: 0 },
-          ],
-          dive: { t0: 0.6, t1: 0.76, v: 2.5 },
-        },
-        {
-          id: 'tvara',
-          keys: [
-            { t: 0, u: fromGoal(goal, 18.4), v: -8.2, y: 0 },
-            { t: 1, u: fromGoal(goal, 16.8), v: -7.4, y: 0 },
-          ],
-        },
-        {
-          id: 'def-a',
-          keys: [
-            { t: 0, u: fromGoal(goal, 16.6), v: 7.8, y: 0 },
-            { t: 1, u: fromGoal(goal, 15.4), v: 7.1, y: 0 },
-          ],
-        },
-      ],
-    }
-  }
-
-  if (goal.index === 3) {
-    return {
-      duration: 6.5,
-      shotAt: 0.64,
-      netAt: 0.81,
-      ball: [
-        { t: 0, u: fromGoal(goal, 18.5), v: 24.5, y: GROUND_Y },
-        { t: 0.24, u: fromGoal(goal, 14.2), v: 26.2, y: GROUND_Y },
-        { t: 0.46, u: fromGoal(goal, 8.4), v: 12.4, y: 2.15 },
-        { t: 0.58, u: six, v: 1.4, y: 1.55 },
-        { t: 0.64, u: fromGoal(goal, 6.1), v: 0.6, y: 0.85 },
-        { t: 0.74, u: fromGoal(goal, 2.2), v: -0.4, y: 1.22 },
-        { t: 0.81, u: net, v: 1.05, y: 0.88 },
-        { t: 1, u: net + dir * 0.06, v: 0.95, y: 0.27 },
-      ],
-      actors: [
-        {
-          id: 'garces',
-          keys: [
-            { t: 0, u: fromGoal(goal, 20.4), v: 23.8, y: 0 },
-            { t: 0.24, u: fromGoal(goal, 14.6), v: 26.4, y: 0 },
-            { t: 0.4, u: fromGoal(goal, 12.8), v: 27.1, y: 0 },
-            { t: 1, u: fromGoal(goal, 11.5), v: 25.4, y: 0 },
-          ],
-        },
-        {
-          id: 'bandiera',
-          keys: [
-            { t: 0, u: fromGoal(goal, 16.8), v: -2.4, y: 0 },
-            { t: 0.36, u: fromGoal(goal, 10.2), v: 0.4, y: 0 },
-            { t: 0.58, u: six, v: 1.2, y: 0 },
-            { t: 0.7, u: fromGoal(goal, 5.4), v: 0.5, y: 0 },
-            { t: 1, u: fromGoal(goal, 6.8), v: 0.2, y: 0 },
-          ],
-        },
-        {
-          id: 'gk',
-          keys: [
-            { t: 0, u: fromGoal(goal, 0.7), v: 0.2, y: 0 },
-            { t: 0.64, u: fromGoal(goal, 0.5), v: 0.4, y: 0 },
-            { t: 0.81, u: fromGoal(goal, 0.32), v: -2.3, y: 0 },
-            { t: 1, u: fromGoal(goal, 0.38), v: -2.4, y: 0 },
-          ],
-          dive: { t0: 0.66, t1: 0.81, v: -2.35 },
-        },
-        {
-          id: 'def-a',
-          keys: [
-            { t: 0, u: fromGoal(goal, 9.4), v: 3.6, y: 0 },
-            { t: 0.6, u: fromGoal(goal, 7.2), v: 2.1, y: 0 },
-            { t: 1, u: fromGoal(goal, 6.4), v: 1.6, y: 0 },
-          ],
-        },
-      ],
-    }
-  }
-
-  if (goal.index === 4) {
-    return {
-      duration: 6.6,
-      shotAt: 0.66,
-      netAt: 0.82,
-      ball: [
-        { t: 0, u: fromGoal(goal, 26.5), v: -9.2, y: GROUND_Y },
-        { t: 0.22, u: fromGoal(goal, 24.8), v: -8.4, y: GROUND_Y },
-        { t: 0.4, u: fromGoal(goal, 17.2), v: 1.4, y: 0.48 },
-        { t: 0.52, u: fromGoal(goal, 16.6), v: 2.8, y: GROUND_Y },
-        { t: 0.6, u: fromGoal(goal, 15.8), v: 1.1, y: GROUND_Y },
-        { t: 0.66, u: fromGoal(goal, 15.2), v: 2.2, y: GROUND_Y },
-        { t: 0.75, u: fromGoal(goal, 5.4), v: 0.4, y: 1.55 },
-        { t: 0.82, u: net, v: -1.35, y: 1.05 },
-        { t: 1, u: net + dir * 0.05, v: -1.2, y: 0.28 },
-      ],
-      actors: [
-        {
-          id: 'tvara',
-          keys: [
-            { t: 0, u: fromGoal(goal, 27), v: -9.4, y: 0 },
-            { t: 0.22, u: fromGoal(goal, 25), v: -8.6, y: 0 },
-            { t: 0.42, u: fromGoal(goal, 23.6), v: -7.5, y: 0 },
-            { t: 1, u: fromGoal(goal, 21.8), v: -6.2, y: 0 },
-          ],
-        },
-        {
-          id: 'gonzalez',
-          keys: [
-            { t: 0, u: fromGoal(goal, 21.4), v: 5.6, y: 0 },
-            { t: 0.34, u: fromGoal(goal, 17.4), v: 3.2, y: 0 },
-            { t: 0.52, u: fromGoal(goal, 16.5), v: 2.9, y: 0 },
-            { t: 0.6, u: fromGoal(goal, 15.7), v: 1.0, y: 0 },
-            { t: 0.66, u: fromGoal(goal, 15.1), v: 2.3, y: 0 },
-            { t: 0.84, u: fromGoal(goal, 12.4), v: 1.4, y: 0 },
-            { t: 1, u: fromGoal(goal, 11.2), v: 0.6, y: 0 },
-          ],
-        },
-        {
-          id: 'gk',
-          keys: [
-            { t: 0, u: fromGoal(goal, 0.7), v: 0, y: 0 },
-            { t: 0.66, u: fromGoal(goal, 0.5), v: 0.15, y: 0 },
-            { t: 0.82, u: fromGoal(goal, 0.3), v: 2.4, y: 0 },
-            { t: 1, u: fromGoal(goal, 0.36), v: 2.5, y: 0 },
-          ],
-          dive: { t0: 0.68, t1: 0.82, v: 2.45 },
-        },
-        {
-          id: 'def-a',
-          keys: [
-            { t: 0, u: fromGoal(goal, 13.8), v: -2.8, y: 0 },
-            { t: 0.62, u: fromGoal(goal, 14.6), v: 0.4, y: 0 },
-            { t: 1, u: fromGoal(goal, 12.8), v: 0.8, y: 0 },
-          ],
-        },
-      ],
-    }
-  }
-
-  return {
-    duration: 6.3,
-    shotAt: 0.63,
-    netAt: 0.8,
-    ball: [
-      { t: 0, u: fromGoal(goal, 22.4), v: 13.6, y: GROUND_Y },
-      { t: 0.22, u: fromGoal(goal, 20.6), v: 14.4, y: GROUND_Y },
-      { t: 0.4, u: fromGoal(goal, 12.2), v: 3.4, y: 0.5 },
-      { t: 0.54, u: fromGoal(goal, 9.4), v: -1.6, y: GROUND_Y },
-      { t: 0.63, u: fromGoal(goal, 8.6), v: -2.1, y: GROUND_Y },
-      { t: 0.73, u: fromGoal(goal, 2.8), v: -1.4, y: 1.18 },
-      { t: 0.8, u: net, v: 1.55, y: 0.84 },
-      { t: 1, u: net + dir * 0.05, v: 1.4, y: 0.26 },
-    ],
-    actors: [
-      {
-        id: 'cuesta',
-        keys: [
-          { t: 0, u: fromGoal(goal, 22.8), v: 13.8, y: 0 },
-          { t: 0.22, u: fromGoal(goal, 20.8), v: 14.6, y: 0 },
-          { t: 0.42, u: fromGoal(goal, 19.2), v: 13.4, y: 0 },
-          { t: 1, u: fromGoal(goal, 17.6), v: 12.2, y: 0 },
-        ],
-      },
-      {
-        id: 'hoyos',
-        keys: [
-          { t: 0, u: fromGoal(goal, 18.4), v: -4.8, y: 0 },
-          { t: 0.32, u: fromGoal(goal, 13.2), v: -2.6, y: 0 },
-          { t: 0.54, u: fromGoal(goal, 9.5), v: -1.7, y: 0 },
-          { t: 0.63, u: fromGoal(goal, 8.7), v: -2.2, y: 0 },
-          { t: 0.82, u: six, v: -1.1, y: 0 },
-          { t: 1, u: fromGoal(goal, 6.2), v: -0.4, y: 0 },
-        ],
-      },
-      {
-        id: 'gk',
-        keys: [
-          { t: 0, u: fromGoal(goal, 0.7), v: 0, y: 0 },
-          { t: 0.63, u: fromGoal(goal, 0.5), v: -0.2, y: 0 },
-          { t: 0.8, u: fromGoal(goal, 0.32), v: -2.35, y: 0 },
-          { t: 1, u: fromGoal(goal, 0.38), v: -2.45, y: 0 },
-        ],
-        dive: { t0: 0.65, t1: 0.8, v: -2.4 },
-      },
-      {
-        id: 'def-a',
-        keys: [
-          { t: 0, u: fromGoal(goal, 11.6), v: 2.8, y: 0 },
-          { t: 1, u: fromGoal(goal, 8.8), v: 1.2, y: 0 },
-        ],
-      },
-    ],
-  }
-}
-
-function kitsFor(goal: MatchGoal): Record<string, { kit: KitKind; label?: string }> {
+function kitsFor(match: HistoricalMatch, goal: MatchGoal, actors: ActorPath[]): Record<string, { kit: KitPalette; label?: string }> {
   const cristalAttack = goal.team === 'Sporting Cristal'
-  const gk: KitKind = cristalAttack ? 'gk-cienciano' : 'gk-cristal'
-  const attack: KitKind = cristalAttack ? 'cristal' : 'cienciano'
-  const defend: KitKind = cristalAttack ? 'cienciano' : 'cristal'
-  if (goal.index === 1) {
-    return {
-      tvara: { kit: attack, label: 'Távara' },
-      iberico: { kit: attack, label: 'Iberico' },
-      gk: { kit: gk, label: 'Arquero' },
-      'def-a': { kit: defend },
-      'def-b': { kit: defend },
-    }
-  }
-  if (goal.index === 2) {
-    return {
-      barcos: { kit: attack, label: 'Barcos' },
-      gk: { kit: gk, label: 'Arquero' },
-      tvara: { kit: attack },
-      'def-a': { kit: defend },
-    }
-  }
-  if (goal.index === 3) {
-    return {
-      garces: { kit: attack, label: 'Garcés' },
-      bandiera: { kit: attack, label: 'Bandiera' },
-      gk: { kit: gk, label: 'Arquero' },
-      'def-a': { kit: defend },
-    }
-  }
-  if (goal.index === 4) {
-    return {
-      tvara: { kit: attack, label: 'Távara' },
-      gonzalez: { kit: attack, label: 'S. González' },
-      gk: { kit: gk, label: 'Arquero' },
-      'def-a': { kit: defend },
-    }
-  }
-  return {
-    cuesta: { kit: attack, label: 'Cuesta' },
-    hoyos: { kit: attack, label: 'Hoyos' },
-    gk: { kit: gk, label: 'Arquero' },
-    'def-a': { kit: defend },
-  }
+  const attack = kitForTeam(match, goal.team)
+  const defend = cristalAttack ? match.awayKit : CRISTAL_KIT
+  const gk = cristalAttack ? GK_AWAY_KIT : GK_CRISTAL_KIT
+  const kits: Record<string, { kit: KitPalette; label?: string }> = {}
+  actors.forEach((actor) => {
+    if (actor.id === 'gk') kits[actor.id] = { kit: gk, label: actorLabel(goal, actor.id) }
+    else if (actor.id.startsWith('def-')) kits[actor.id] = { kit: defend }
+    else kits[actor.id] = { kit: attack, label: actorLabel(goal, actor.id) }
+  })
+  return kits
 }
 
 export class GoalReplay {
@@ -569,6 +204,7 @@ export class GoalReplay {
   private players = new Map<string, PlayerRig>()
   private trailPoints: THREE.Vector3[] = []
   private sequence: Sequence
+  private match: HistoricalMatch
   private goal: MatchGoal
   private time = 0
   private playing = true
@@ -586,8 +222,9 @@ export class GoalReplay {
     this.onHud = onHud
     this.root.name = 'GoalReplay'
     this.root.visible = false
-    this.goal = MATCH_GOALS[0]
-    this.sequence = sequenceFor(this.goal)
+    this.match = matchById(DEFAULT_MATCH_ID)
+    this.goal = this.match.goals[0]
+    this.sequence = sequenceFor(this.match, this.goal)
 
     const ballMat = new THREE.MeshStandardMaterial({
       map: ballTexture(),
@@ -663,10 +300,15 @@ export class GoalReplay {
     this.publish(true)
   }
 
+  selectMatch(matchId: string, autoplay = true): void {
+    this.match = matchById(matchId)
+    this.select(1, autoplay)
+  }
+
   select(index: number, autoplay = true): void {
-    const next = MATCH_GOALS.find((item) => item.index === index) ?? MATCH_GOALS[0]
+    const next = goalByIndex(this.match, index)
     this.goal = next
-    this.sequence = sequenceFor(next)
+    this.sequence = sequenceFor(this.match, next)
     this.rebuildCast()
     this.time = 0
     this.hold = 0
@@ -715,9 +357,14 @@ export class GoalReplay {
     return this.goal
   }
 
+  currentMatch(): HistoricalMatch {
+    return this.match
+  }
+
   hud(): GoalReplayHud {
     const before = scoreBefore(this.goal)
     return {
+      matchId: this.match.id,
       index: this.goal.index,
       playing: this.playing,
       speed: this.speed,
@@ -726,13 +373,15 @@ export class GoalReplay {
       flash: performance.now() < this.flashUntil,
       homeScore: this.scored ? this.goal.homeScore : before.home,
       awayScore: this.scored ? this.goal.awayScore : before.away,
+      opponentShort: this.match.opponentShort,
+      opponentBoard: this.match.opponentBoard,
+      visible: this.root.visible,
     }
   }
 
   broadcastPose(mobile = false): { position: THREE.Vector3; target: THREE.Vector3 } {
-    const dir = endSign(this.goal)
-    const g = goalU(this.goal)
-    // Stay inside the bowl: Cabecera Sur and Popular Norte sit behind the nets.
+    const dir = this.goal.end === 'north' ? 1 : -1
+    const g = this.goal.end === 'north' ? HALF_L : -HALF_L
     if (mobile) {
       return {
         position: pitchToWorld(g - dir * 11.5, -6.5, 5.6),
@@ -797,7 +446,7 @@ export class GoalReplay {
       })
     })
     this.players.clear()
-    const kits = kitsFor(this.goal)
+    const kits = kitsFor(this.match, this.goal, this.sequence.actors)
     this.sequence.actors.forEach((actor) => {
       const spec = kits[actor.id]
       const rig = createPlayer(actor.id, spec.kit, spec.label)
@@ -808,8 +457,8 @@ export class GoalReplay {
   }
 
   private placeRipple(): void {
-    const dir = endSign(this.goal)
-    const g = goalU(this.goal)
+    const dir = this.goal.end === 'north' ? 1 : -1
+    const g = this.goal.end === 'north' ? HALF_L : -HALF_L
     this.ripple.position.copy(pitchToWorld(g + dir * 1.7, 0, 1.18))
     this.ripple.rotation.set(0, yawFromPitch() + Math.PI / 2, 0)
     const mat = this.ripple.material as THREE.MeshStandardMaterial
@@ -850,6 +499,12 @@ export class GoalReplay {
           rig.body.position.y = 0.12 + diveT * 0.18
           rig.leftArm.rotation.z = side * diveT * 0.9
           rig.rightArm.rotation.z = side * diveT * 0.9
+        }
+      }
+      if (actor.jump) {
+        const jumpT = THREE.MathUtils.clamp((t - actor.jump.t0) / Math.max(0.001, actor.jump.t1 - actor.jump.t0), 0, 1)
+        if (jumpT > 0 && jumpT < 1) {
+          rig.body.position.y = Math.sin(jumpT * Math.PI) * 0.42
         }
       }
     })
@@ -953,7 +608,7 @@ export class GoalReplay {
       return
     }
     const age = (t - this.sequence.netAt) * this.sequence.duration
-    const origin = pitchToWorld(goalU(this.goal) - endSign(this.goal) * 1.2, 0, 1.4)
+    const origin = pitchToWorld((this.goal.end === 'north' ? HALF_L : -HALF_L) - (this.goal.end === 'north' ? 1 : -1) * 1.2, 0, 1.4)
     for (let i = 0; i < this.confettiSeed.length; i++) {
       const p = this.confettiSeed[i]
       this.dummy.position.set(
@@ -971,13 +626,11 @@ export class GoalReplay {
 
   private publish(force: boolean): void {
     const hud = this.hud()
-    const key = `${hud.index}|${hud.playing}|${hud.speed}|${hud.scored}|${hud.flash}|${hud.homeScore}|${hud.awayScore}|${this.root.visible}`
+    const key = `${hud.matchId}|${hud.index}|${hud.playing}|${hud.speed}|${hud.scored}|${hud.flash}|${hud.homeScore}|${hud.awayScore}|${hud.visible}`
     if (!force && key === this.lastHud) return
     this.lastHud = key
     this.onHud?.(hud)
   }
 }
 
-export function goalByIndex(index: number): MatchGoal {
-  return MATCH_GOALS.find((item) => item.index === index) ?? MATCH_GOALS[0]
-}
+export { goalByIndex }
