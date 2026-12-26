@@ -234,7 +234,7 @@ button { cursor: pointer; }
 .note { color: var(--muted); font-size: 12px; }
 
 .abono-card {
-  margin-top: 12px;
+  margin: 10px 0 12px;
   padding: 12px 14px 14px;
   border-radius: 16px;
   background: rgba(5, 16, 26, 0.72);
@@ -282,7 +282,9 @@ button { cursor: pointer; }
 }
 .abono-unique {
   margin: 0;
-  font-size: 13px;
+  font-size: 28px;
+  line-height: 1.15;
+  font-weight: 700;
   color: #fde68a;
 }
 .abono-price {
@@ -341,7 +343,7 @@ button { cursor: pointer; }
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
   z-index: 7;
   margin-top: 0;
   max-width: min(420px, calc(100vw - 24px));
@@ -1124,16 +1126,18 @@ button { cursor: pointer; }
     transform: none;
     max-width: none;
     justify-content: center;
-    bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(118px + env(safe-area-inset-bottom, 0px));
     white-space: normal;
     text-align: center;
   }
   .stage.seat-nav-standing > .abono-hud-chip {
-    bottom: calc(168px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(196px + env(safe-area-inset-bottom, 0px));
   }
   .abono-price { font-size: 28px; }
+  .abono-card { padding: 10px 12px 12px; }
   .abono-card-head { flex-direction: column; }
-  .abono-cta { width: 100%; }
+  .modal a.abono-cta, .abono-cta { width: 100%; }
+  .modal:has(.abono-card) { max-height: min(86vh, 780px); }
   .seat-stand-badge {
     left: 8px;
     right: 8px;

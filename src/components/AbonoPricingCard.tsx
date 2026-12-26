@@ -89,7 +89,7 @@ export function AbonoPricingCard({ sectorId, sectorName }: AbonoPricingCardProps
               ))}
             </div>
           )}
-          <p className="abono-price">{formatSoles(price)}</p>
+          {!pricing.uniqueTariff && <p className="abono-price">{formatSoles(price)}</p>}
           <p className="abono-sub">Abono temporada 2027 (no entrada individual)</p>
         </>
       ) : (

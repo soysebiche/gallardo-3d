@@ -1166,6 +1166,7 @@ export default function App() {
                   </div>
                   <button className="close" onClick={() => setModal(null)}>×</button>
                 </header>
+                <AbonoPricingCard sectorId={sectorId} sectorName={sector.name} />
                 <div className="seat-layout">
                   <SeatMap sectorId={sectorId} onPick={onSectorPick} />
                   <div className="fields">
@@ -1204,7 +1205,6 @@ export default function App() {
                     <button onClick={openSun}>¿Me da el sol?</button>
                   </div>
                 </div>
-                <AbonoPricingCard sectorId={sectorId} sectorName={sector.name} />
               </>
             )}
 
