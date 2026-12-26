@@ -21,6 +21,7 @@ import {
 } from './textures'
 import { buildMemorial, type MemorialHandles } from './memorial'
 import { buildUrbanContext } from './urban'
+import { buildCrowd, type CrowdHandles } from './crowd'
 
 export interface SeatRecord {
   id: string
@@ -45,6 +46,7 @@ export interface WorldHandles {
   satelliteAnisotropy: (value: number) => void
   highlight: THREE.Mesh
   crowd: THREE.Group
+  crowdCtl: CrowdHandles
   flags: THREE.Mesh[]
   ledBoards: Array<{ material: THREE.MeshStandardMaterial; index: number }>
   scoreboard: THREE.MeshStandardMaterial | null
@@ -480,51 +482,6 @@ function buildSeats(root: THREE.Group): { seats: SeatRecord[]; mesh: THREE.Insta
   return { seats, mesh, highlight }
 }
 
-function buildCrowd(root: THREE.Group, seats: SeatRecord[]): { crowd: THREE.Group; flags: THREE.Mesh[] } {
-  const crowd = new THREE.Group()
-  crowd.name = 'crowd'
-  crowd.visible = false
-  const figures = seats.filter((_, i) => i % 2 === 0)
-  const geo = new THREE.CapsuleGeometry(0.22, 0.68, 3, 6)
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.02 })
-  const mesh = new THREE.InstancedMesh(geo, mat, figures.length)
-  mesh.castShadow = true
-  const dummy = new THREE.Object3D()
-  const color = new THREE.Color()
-  figures.forEach((seat, i) => {
-    dummy.position.copy(seat.position).add(new THREE.Vector3(0, 0.74, 0))
-    dummy.rotation.y = yawFromPitch()
-    dummy.updateMatrix()
-    mesh.setMatrixAt(i, dummy.matrix)
-    color.set(i % 3 === 0 ? WHITE : i % 3 === 1 ? CELESTE : 0x7dd3fc)
-    mesh.setColorAt(i, color)
-  })
-  mesh.instanceMatrix.needsUpdate = true
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-  crowd.add(mesh)
-  root.add(crowd)
-
-  const flags: THREE.Mesh[] = []
-  const flagMat = new THREE.MeshStandardMaterial({ color: CELESTE, side: THREE.DoubleSide, roughness: 0.5 })
-  for (let i = 0; i < 6; i++) {
-    const pole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.03, 0.03, 2.4, 6),
-      new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.4 }),
-    )
-    const u = PN_IN + 2.4 + (i % 3) * 1.4
-    const v = -10 + i * 4.2
-    pole.position.copy(pitchToWorld(u, v, 7.3))
-    crowd.add(pole)
-    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.7, 6, 3), flagMat)
-    cloth.position.copy(pitchToWorld(u + 0.55, v, 8.15))
-    cloth.rotation.y = yawFromPitch()
-    cloth.name = 'hincha-flag'
-    crowd.add(cloth)
-    flags.push(cloth)
-  }
-  return { crowd, flags }
-}
-
 function buildInteriors(root: THREE.Group): THREE.Group {
   const interiors = new THREE.Group()
   interiors.name = 'approx-interiors'
@@ -732,7 +689,8 @@ export function buildWorld(): WorldHandles {
   const interiors = buildInteriors(root)
 
   const { seats, mesh, highlight } = buildSeats(root)
-  const { crowd, flags } = buildCrowd(root, seats)
+  const crowdCtl = buildCrowd(root, seats)
+  const { group: crowd, flags } = crowdCtl
   const surroundings = buildSurroundings(root)
   const memorial = buildMemorial()
   root.add(memorial.root)
@@ -750,6 +708,7 @@ export function buildWorld(): WorldHandles {
     satelliteAnisotropy: surroundings.satelliteAnisotropy,
     highlight,
     crowd,
+    crowdCtl,
     flags,
     ledBoards,
     scoreboard: null,

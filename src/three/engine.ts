@@ -32,12 +32,16 @@ import {
   type SeatNavMode,
   type WalkWaypoint,
 } from './seatNav'
+import { type OccupancyLevel } from './crowd'
+import { estimateSightline, type SightlineReport } from './sightline'
 import { buildWorld, type SeatRecord, type WorldHandles } from './world'
 
 export type LightPreset = 'dia' | 'tarde' | 'atardecer' | 'noche'
 export type ViewMode = '3d' | '2d'
 export type { ReceptionCamera }
 export type { LiveMatchHud, PitchPlayHud, PitchGoalEnd, PitchKickArea }
+export type { OccupancyLevel }
+export type { SightlineReport }
 
 export interface CameraPose {
   position: THREE.Vector3
@@ -72,6 +76,7 @@ export interface SeatNavHud {
   lookingBack: boolean
   seat: SeatRecord
   nearest: SeatRecord
+  sightline: SightlineReport | null
 }
 
 export interface GallardoEngineOptions {
@@ -191,6 +196,11 @@ export class GallardoEngine {
   private receptionOpen = false
   private receptionSnapshot: ViewSnapshot | null = null
   private receptionCrowdWasOn = false
+  private receptionOccupancyWas: OccupancyLevel = 'vacio'
+  private receptionStandingWas = false
+  private occupancy: OccupancyLevel = 'vacio'
+  private lastCrowdOccupancy: OccupancyLevel = 'medio'
+  private crowdStanding = false
   private scoreboardIdleMap: THREE.Texture | null = null
   private receptionBoardMap: THREE.CanvasTexture | null = null
   private seatNavMode: SeatNavMode | null = null
@@ -334,7 +344,56 @@ export class GallardoEngine {
   }
 
   setMatchday(on: boolean): void {
-    this.world.crowd.visible = on
+    if (on) this.setOccupancy(this.occupancy === 'vacio' ? this.lastCrowdOccupancy : this.occupancy)
+    else this.setOccupancy('vacio')
+  }
+
+  setOccupancy(level: OccupancyLevel): void {
+    this.occupancy = level
+    if (level !== 'vacio') this.lastCrowdOccupancy = level
+    this.world.crowdCtl.setOccupancy(level)
+    this.applyCrowdVisibility()
+    this.syncCrowdClearance()
+    this.publishSeatNav(true)
+  }
+
+  getOccupancy(): OccupancyLevel {
+    return this.occupancy
+  }
+
+  setCrowdStanding(standing: boolean): void {
+    this.crowdStanding = standing
+    this.world.crowdCtl.setStanding(standing)
+    this.publishSeatNav(true)
+  }
+
+  isCrowdStanding(): boolean {
+    return this.crowdStanding
+  }
+
+  private applyCrowdVisibility(): void {
+    this.world.crowd.visible = this.occupancy !== 'vacio'
+  }
+
+  private syncCrowdClearance(): void {
+    if (this.seatNavMode && this.occupancy !== 'vacio') {
+      const seat = this.seatNavMode === 'standing'
+        ? this.seatNavNearest ?? this.seatNavSeat
+        : this.seatNavSeat
+      this.world.crowdCtl.setClearance(this.camera.position, seat?.id ?? null)
+      return
+    }
+    this.world.crowdCtl.setClearance(null, null)
+  }
+
+  private currentSightline(): SightlineReport | null {
+    if (this.occupancy === 'vacio') return null
+    if (this.seatNavMode !== 'seated' && this.seatNavMode !== 'standing') return null
+    const seat = this.seatNavMode === 'standing'
+      ? this.seatNavNearest ?? this.seatNavSeat
+      : this.seatNavSeat
+    if (!seat) return null
+    return estimateSightline(this.seats, seat, this.crowdStanding, this.seatNavMode === 'standing')
   }
 
   openGoalReplay(index = 1): void {
@@ -411,7 +470,7 @@ export class GallardoEngine {
   }
 
   isMatchday(): boolean {
-    return this.world.crowd.visible
+    return this.occupancy !== 'vacio'
   }
 
   openReception(): void {
@@ -424,10 +483,13 @@ export class GallardoEngine {
     this.syncLiveMatchVisibility()
     if (this.mode === '2d') this.setViewMode('3d')
     this.receptionSnapshot = this.snapshotView()
-    this.receptionCrowdWasOn = this.world.crowd.visible
+    this.receptionCrowdWasOn = this.occupancy !== 'vacio'
+    this.receptionOccupancyWas = this.occupancy
+    this.receptionStandingWas = this.crowdStanding
     this.receptionOpen = true
     this.setPreset('noche')
-    this.world.crowd.visible = true
+    this.setOccupancy('lleno')
+    this.setCrowdStanding(true)
     this.reception.setActive(true)
     this.reception.setFlaresSmoke(true)
     this.reception.setConfetti(true)
@@ -440,7 +502,8 @@ export class GallardoEngine {
     this.receptionOpen = false
     this.reception.setActive(false)
     this.applyReceptionScoreboard(false)
-    this.world.crowd.visible = this.receptionCrowdWasOn
+    this.setCrowdStanding(this.receptionStandingWas)
+    this.setOccupancy(this.receptionCrowdWasOn ? this.receptionOccupancyWas : 'vacio')
     const snapshot = this.receptionSnapshot
     this.receptionSnapshot = null
     if (snapshot) this.restoreView(snapshot)
@@ -1326,6 +1389,7 @@ export class GallardoEngine {
     this.pendingSit = null
     this.lookBlend = null
     this.lastSeatNavKey = ''
+    this.world.crowdCtl.setClearance(null, null)
     if (notify && had) this.onSeatNav?.(null)
   }
 
@@ -1335,7 +1399,8 @@ export class GallardoEngine {
       return
     }
     const nearest = this.seatNavNearest ?? this.seatNavSeat
-    const key = `${this.seatNavMode}|${this.walkPaused ? 1 : 0}|${this.walkLookBack ? 1 : 0}|${nearest.id}`
+    const sightline = this.currentSightline()
+    const key = `${this.seatNavMode}|${this.walkPaused ? 1 : 0}|${this.walkLookBack ? 1 : 0}|${nearest.id}|${this.occupancy}|${this.crowdStanding ? 1 : 0}|${sightline?.label ?? ''}`
     if (!force && key === this.lastSeatNavKey) return
     this.lastSeatNavKey = key
     this.onSeatNav?.({
@@ -1344,11 +1409,13 @@ export class GallardoEngine {
       lookingBack: this.walkLookBack,
       seat: this.seatNavSeat,
       nearest,
+      sightline,
     })
   }
 
   private updateSeatNav(dt: number): void {
     if (!this.seatNavMode || this.cinematic) return
+    this.syncCrowdClearance()
     if (this.lookBlend) {
       const yawDelta = Math.atan2(Math.sin(this.lookBlend.yaw - this.yaw), Math.cos(this.lookBlend.yaw - this.yaw))
       this.yaw += yawDelta * Math.min(1, dt * 6)
@@ -1686,7 +1753,7 @@ export class GallardoEngine {
         board.material.needsUpdate = true
       })
     }
-    if (this.world.crowd.visible) {
+    if (this.occupancy !== 'vacio') {
       const t = this.world.waterUniforms.uTime.value
       this.world.flags.forEach((flag, i) => {
         flag.rotation.y = yawFromPitch() + Math.sin(t * 1.8 + i * 0.7) * 0.22
