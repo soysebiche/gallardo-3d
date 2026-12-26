@@ -9,6 +9,7 @@ export class StadiumAmbience {
   private swellTimer = 0
   private drumTimer = 0
   private matchday = false
+  private reception = false
   private insideBowl = true
   playing = false
 
@@ -24,6 +25,12 @@ export class StadiumAmbience {
   setMatchday(on: boolean): void {
     this.matchday = on
     this.applyMix(0.45)
+  }
+
+  setReception(on: boolean): void {
+    this.reception = on
+    if (on) this.matchday = true
+    this.applyMix(0.4)
   }
 
   setInsideBowl(inside: boolean): void {
@@ -106,8 +113,9 @@ export class StadiumAmbience {
       node.gain.setValueAtTime(Math.max(node.gain.value, 0.0001), now)
       node.gain.exponentialRampToValueAtTime(Math.max(value, 0.0001), now + seconds)
     }
-    fade(this.quietGain, this.matchday ? 0.08 : 1)
-    fade(this.matchGain, this.matchday ? 1 : 0.0001)
+    const crowdOn = this.matchday || this.reception
+    fade(this.quietGain, crowdOn ? 0.08 : 1)
+    fade(this.matchGain, crowdOn ? (this.reception ? 1.12 : 1) : 0.0001)
     fade(this.bowlGain, this.insideBowl ? 1 : 0.4)
   }
 
@@ -176,14 +184,21 @@ export class StadiumAmbience {
 
   private scheduleSwell(): void {
     if (!this.playing || !this.ctx || !this.matchGain) return
-    if (this.matchday) this.playCheer()
-    this.swellTimer = window.setTimeout(() => this.scheduleSwell(), 5200 + Math.random() * 4800)
+    if (this.matchday || this.reception) this.playCheer()
+    if (this.reception) this.playChant()
+    this.swellTimer = window.setTimeout(() => this.scheduleSwell(), this.reception ? 2800 + Math.random() * 1800 : 5200 + Math.random() * 4800)
   }
 
   private scheduleDrum(): void {
     if (!this.playing || !this.ctx) return
-    if (this.matchday) this.playBombo()
-    this.drumTimer = window.setTimeout(() => this.scheduleDrum(), this.matchday ? 620 : 1800)
+    if (this.matchday || this.reception) this.playBombo()
+    if (this.reception && Math.random() > 0.45) {
+      window.setTimeout(() => {
+        if (this.playing && this.reception) this.playBombo(0.72)
+      }, 180)
+    }
+    const wait = this.reception ? 430 : this.matchday ? 620 : 1800
+    this.drumTimer = window.setTimeout(() => this.scheduleDrum(), wait)
   }
 
   private playCheer(): void {
@@ -208,23 +223,51 @@ export class StadiumAmbience {
     src.stop(now + 1.8)
   }
 
-  private playBombo(): void {
+  private playBombo(level = 1): void {
     const ctx = this.ctx
     const dest = this.bowlGain
     if (!ctx || !dest) return
     const osc = ctx.createOscillator()
     osc.type = 'sine'
-    osc.frequency.setValueAtTime(92, ctx.currentTime)
-    osc.frequency.exponentialRampToValueAtTime(48, ctx.currentTime + 0.18)
+    osc.frequency.setValueAtTime(this.reception ? 98 : 92, ctx.currentTime)
+    osc.frequency.exponentialRampToValueAtTime(46, ctx.currentTime + 0.18)
     const gain = ctx.createGain()
     const now = ctx.currentTime
+    const peak = (this.reception ? 0.3 : 0.22) * level
     gain.gain.setValueAtTime(0.0001, now)
-    gain.gain.exponentialRampToValueAtTime(0.22, now + 0.012)
+    gain.gain.exponentialRampToValueAtTime(peak, now + 0.012)
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28)
     osc.connect(gain)
     gain.connect(dest)
     osc.start(now)
     osc.stop(now + 0.3)
+  }
+
+  private playChant(): void {
+    const ctx = this.ctx
+    const dest = this.bowlGain
+    if (!ctx || !dest) return
+    const now = ctx.currentTime
+    const notes = [196, 220, 247, 220]
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator()
+      osc.type = 'triangle'
+      osc.frequency.value = freq
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'bandpass'
+      filter.frequency.value = 780
+      filter.Q.value = 1.1
+      const gain = ctx.createGain()
+      const t = now + i * 0.28
+      gain.gain.setValueAtTime(0.0001, t)
+      gain.gain.exponentialRampToValueAtTime(0.055, t + 0.05)
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.26)
+      osc.connect(filter)
+      filter.connect(gain)
+      gain.connect(dest)
+      osc.start(t)
+      osc.stop(t + 0.28)
+    })
   }
 
   private loopNoise(ctx: AudioContext, seconds: number, color: 'pink' | 'brown'): { src: AudioBufferSourceNode } {

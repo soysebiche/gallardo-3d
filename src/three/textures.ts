@@ -738,6 +738,29 @@ export function scoreboardTexture(): THREE.CanvasTexture {
   }, 1024, 512)
 }
 
+export function receptionScoreboardTexture(): THREE.CanvasTexture {
+  return canvasTexture((ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h)
+    g.addColorStop(0, '#041018')
+    g.addColorStop(1, '#08324a')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, w, h)
+    ctx.fillStyle = '#7dd3fc'
+    ctx.font = 'bold 28px Arial, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('SPORTING CRISTAL', w / 2, 48)
+    ctx.fillStyle = '#f8fafc'
+    ctx.font = 'bold 52px Arial, sans-serif'
+    ctx.fillText('¡FUERZA CRISTAL!', w / 2, h / 2 + 4)
+    ctx.fillStyle = '#38bdf8'
+    ctx.font = 'bold 30px Arial, sans-serif'
+    ctx.fillText('RECIBIMIENTO', w / 2, h - 42)
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.45)'
+    ctx.lineWidth = 6
+    ctx.strokeRect(10, 10, w - 20, h - 20)
+  }, 1024, 512)
+}
+
 export function crestTexture(): THREE.CanvasTexture {
   return canvasTexture((ctx, w, h) => {
     ctx.fillStyle = '#00A8E8'

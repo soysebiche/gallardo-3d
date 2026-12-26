@@ -67,6 +67,17 @@ button { cursor: pointer; }
   background: linear-gradient(180deg, #7dd3fc, #38bdf8);
   font-weight: 700;
 }
+.recibimiento-chip {
+  border-color: rgba(125, 211, 252, 0.7) !important;
+  color: #e0f7ff !important;
+  background: rgba(0, 168, 232, 0.22) !important;
+  font-weight: 700;
+}
+.recibimiento-chip.on,
+.top-actions .recibimiento-chip.on {
+  color: #04202c !important;
+  background: linear-gradient(180deg, #7dd3fc, #38bdf8) !important;
+}
 
 .context {
   position: absolute;
@@ -504,7 +515,9 @@ button { cursor: pointer; }
 .stage.capturing .goles-float,
 .stage.capturing .tribute-card,
 .stage.capturing .tribute-chip,
-.stage.capturing .tribute-float {
+.stage.capturing .tribute-float,
+.stage.capturing .recibimiento-dock,
+.stage.capturing .recibimiento-chip {
   display: none !important;
 }
 
@@ -678,6 +691,46 @@ button { cursor: pointer; }
 .stage.tribute-open .attrib,
 .stage.tribute-open .pins,
 .stage.tribute-open .compass { display: none; }
+
+.recibimiento-dock {
+  position: absolute;
+  left: 14px;
+  bottom: 78px;
+  z-index: 7;
+  width: min(520px, calc(100vw - 120px));
+  padding: 12px 14px 12px;
+  border-radius: 18px;
+  display: grid;
+  gap: 8px;
+}
+.recibimiento-dock-head strong { display: block; font-size: 14px; }
+.recibimiento-dock-head p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.recibimiento-chips,
+.recibimiento-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.recibimiento-chips button,
+.recibimiento-controls button {
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  padding: 7px 10px;
+  color: #f4fbff;
+  font-size: 12px;
+}
+.recibimiento-chips button.active,
+.recibimiento-chips button.on,
+.recibimiento-controls button.primary {
+  background: linear-gradient(180deg, #38bdf8, #00a8e8);
+  color: #04202c;
+  font-weight: 700;
+}
+.stage.recibimiento-open .attrib,
+.stage.recibimiento-open .pins,
+.stage.recibimiento-open .compass { display: none; }
+.stage.recibimiento-open .context { display: none; }
 
 .walk-seat-pill,
 .seat-action-bar,
@@ -888,6 +941,19 @@ button { cursor: pointer; }
   .goles-float { top: 64px; left: 8px; }
   .goles-flash { top: 58%; }
   .stage.goles-open .hud { bottom: 86px; }
+  .recibimiento-dock {
+    left: 8px;
+    right: 8px;
+    width: auto;
+    top: 156px;
+    bottom: auto;
+    max-height: min(34vh, 268px);
+    overflow: auto;
+    padding: 10px 12px;
+  }
+  .recibimiento-dock-head p { display: none; }
+  .stage.recibimiento-open .hud { bottom: 86px; }
+  .top-actions .recibimiento-chip { display: none; }
   .hud { right: 8px; bottom: 10px; gap: 6px; }
   .compass { width: 54px; height: 54px; }
   .hud button, .orbit button { width: 36px; height: 36px; }
@@ -955,4 +1021,5 @@ button { cursor: pointer; }
   .tribute-card { max-height: min(42vh, 328px); }
   .tribute-float { top: 142px; }
   .stage.tribute-open .hud { top: 142px; }
+  .recibimiento-dock { top: 150px; }
 }
