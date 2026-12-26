@@ -86,5 +86,6 @@ Novedades v3.0:
 - Mi butaca muestra los precios verificados del Abono Socio PaSCión 2027 en Joinnus (24 dic 2026) y un enlace directo a la venta. Palco Platino, ExperienSCia Platino, CONADIS y Oriente Central no figuran en esa venta pública
 - ¿Me da el sol? incluye cielo de Lima: Despejado, Nublado (panza de burro) y Garúa, con clima real opcional vía Open-Meteo. La sombra del techo sigue siendo geométrica; el cielo cambia el confort, la luz 3D y la llovizna
 - Visibilidad desde la grada: aforo Vacío / Medio / Lleno, filas de adelante sentadas o de pie, y un indicador geométrico de sightline en Mi butaca. La butaca propia queda libre para que la cabeza 3D no tape la cámara
+- Comparar: vista 3D partida con dos cámaras en el mismo canvas WebGL, sol/sombra sincronizados y precios verificados del Abono Socio PaSCión 2027. En escritorio el corte es lado a lado; en el teléfono, arriba y abajo
 - Césped / Bajar al césped: primera persona a 1,72 m sobre el campo real, con balón, regate, disparo y detección de gol en los arcos Norte y Sur. Atajo `G`
 - Modo partido: simulación continua y liviana (celestes vs. rival) visible desde cualquier butaca; se oculta en Goles 3D y en el modo Césped

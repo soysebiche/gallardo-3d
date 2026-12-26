@@ -16,6 +16,15 @@ import { COMPARE_DAY_END, COMPARE_DAY_START, COMPARE_DAY_STEP, defaultMatchDate,
 import { fetchLimaForecast, liveWeatherBadge, resolveLiveWeather, WEATHER_FETCH_ERROR, type LimaForecast, type LimaSky } from './lib/weather'
 import { Vector3 } from 'three'
 import { OccupancyControls, SightlineBadge } from './components/SightlineControls'
+import { SectorCompareOverlay, compareFila, type CompareSideView } from './components/SectorCompare'
+import {
+  defaultCompareSectors,
+  middleAsiento,
+  rowLevelFromFila,
+  sectorById,
+  type CompareSide,
+  type RowLevel,
+} from './lib/sectorCompare'
 import { GallardoEngine, type LightPreset, type OccupancyLevel, type ReceptionCamera, type SeatNavHud } from './three/engine'
 import type { GoalReplayHud } from './three/goalReplay'
 import type { LiveMatchHud } from './three/liveMatch'
@@ -89,6 +98,21 @@ export default function App() {
   const [timeline, setTimeline] = useState<Array<{ minutes: number; status: SunStatus }>>([])
   const [compareRows, setCompareRows] = useState(false)
   const [compareSamples, setCompareSamples] = useState<CompareRowSample[]>([])
+  const [compareOpen, setCompareOpen] = useState(false)
+  const compareOpenRef = useRef(false)
+  compareOpenRef.current = compareOpen
+  const [compareA, setCompareA] = useState<CompareSideView>({
+    sectorId: 'occidente-c',
+    fila: 4,
+    rowLevel: 'media',
+    status: 'directo',
+  })
+  const [compareB, setCompareB] = useState<CompareSideView>({
+    sectorId: 'oriente-1955',
+    fila: 4,
+    rowLevel: 'media',
+    status: 'directo',
+  })
   const [sky, setSky] = useState<LimaSky>('despejado')
   const [liveWeather, setLiveWeather] = useState(false)
   const [liveBusy, setLiveBusy] = useState(false)
@@ -345,6 +369,7 @@ export default function App() {
     }
     if (pitchOpen) closePitch()
     if (recibimientoOpen) closeRecibimiento()
+    if (compareOpenRef.current) closeSectorCompare(false)
     if (engineRef.current?.isSeatNavActive()) engineRef.current.exitSeatNav()
     setModal(null)
     setSeatNav(null)
@@ -730,6 +755,7 @@ export default function App() {
     if (tributeOpen) closeTribute(false)
     if (recibimientoOpen) closeRecibimiento()
     if (pitchOpen) closePitch()
+    if (compareOpenRef.current) closeSectorCompare(false)
     setModal(null)
     setGolesOpen(true)
     engineRef.current?.openGoalReplay(golesHud.index || 1)
@@ -799,6 +825,7 @@ export default function App() {
     }
     if (tributeOpen) closeTribute(false)
     if (pitchOpen) closePitch()
+    if (compareOpenRef.current) closeSectorCompare(false)
     if (engineRef.current?.isSeatNavActive()) engineRef.current.exitSeatNav()
     setModal(null)
     setSeatNav(null)
@@ -845,6 +872,7 @@ export default function App() {
     }
     if (tributeOpen) closeTribute(false)
     if (recibimientoOpen) closeRecibimiento()
+    if (compareOpenRef.current) closeSectorCompare(false)
     setModal(null)
     pitchPrevFirstPerson.current = firstPerson
     engineRef.current?.enterPitchMode()
@@ -949,13 +977,162 @@ export default function App() {
     trackEvent('reception_effects_toggle', { effect: 'audio', active: next })
   }
 
+  const compareSeatFor = (sectorIdValue: string, filaValue: number, asientoValue?: number) => {
+    const sectorDef = sectorById(sectorIdValue)
+    const seatNo = asientoValue ?? middleAsiento(sectorDef)
+    return engineRef.current?.findSeat(sectorIdValue, filaValue, seatNo)
+      ?? engineRef.current?.findSeat(sectorIdValue, filaValue, 1)
+      ?? engineRef.current?.findSeat(sectorIdValue, 1, 1)
+      ?? null
+  }
+
+  const refreshCompareSides = (
+    nextA = compareA,
+    nextB = compareB,
+    iso = date,
+    mins = minutes,
+  ) => {
+    const engine = engineRef.current
+    if (!engine) return
+    const seatA = compareSeatFor(nextA.sectorId, nextA.fila)
+    const seatB = compareSeatFor(nextB.sectorId, nextB.fila)
+    if (seatA && seatB) engine.setCompareSeats(seatA, seatB)
+    setCompareA({
+      ...nextA,
+      status: seatA ? engine.sunStatusAt(seatA.eye, iso, mins) : nextA.status,
+    })
+    setCompareB({
+      ...nextB,
+      status: seatB ? engine.sunStatusAt(seatB.eye, iso, mins) : nextB.status,
+    })
+  }
+
+  const closeSectorCompare = (restore = true) => {
+    engineRef.current?.closeSectorCompare(restore)
+    setCompareOpen(false)
+    if (restore) {
+      const seated = engineRef.current?.isSeatNavActive() ?? false
+      setFirstPerson(seated || (engineRef.current?.isFirstPerson() ?? false))
+      if (!seated) setSeatNav(null)
+    } else {
+      setSeatNav(null)
+      setFirstPerson(false)
+    }
+  }
+
+  const openSectorCompare = (source: 'hud' | 'butaca' | 'seated') => {
+    if (tourOn) {
+      setTourOn(false)
+      setTourPlaying(false)
+    }
+    if (golesOpen) {
+      engineRef.current?.closeGoalReplay()
+      setGolesOpen(false)
+    }
+    if (tributeOpen) closeTribute(false)
+    if (recibimientoOpen) closeRecibimiento()
+    if (pitchOpen) closePitch()
+
+    const selected = seat ?? (source === 'butaca' || source === 'seated' ? currentSeat() : null)
+    const defaults = defaultCompareSectors(selected?.sectorId)
+    const sectorA = selected?.sectorId ?? defaults.sectorA
+    const sectorB = defaults.sectorB === sectorA
+      ? (sectorA === 'occidente-c' ? 'oriente-1955' : 'occidente-c')
+      : defaults.sectorB
+    const defA = sectorById(sectorA)
+    const filaA = selected?.fila ?? compareFila(sectorA, 'media')
+    const filaB = compareFila(sectorB, 'media')
+    const nextA: CompareSideView = {
+      sectorId: sectorA,
+      fila: filaA,
+      rowLevel: rowLevelFromFila(filaA, defA.rows),
+      status: 'directo',
+    }
+    const nextB: CompareSideView = {
+      sectorId: sectorB,
+      fila: filaB,
+      rowLevel: 'media',
+      status: 'directo',
+    }
+    const seatA = compareSeatFor(sectorA, filaA, selected?.asiento)
+    const seatB = compareSeatFor(sectorB, filaB)
+    if (!seatA || !seatB) {
+      showToast('No se pudieron cargar esas butacas para comparar.')
+      return
+    }
+    setModal(null)
+    setSeatNav(null)
+    setFirstPerson(false)
+    engineRef.current?.openSectorCompare(seatA, seatB)
+    const engine = engineRef.current
+    setCompareA({
+      ...nextA,
+      status: engine ? engine.sunStatusAt(seatA.eye, date, minutes) : 'directo',
+    })
+    setCompareB({
+      ...nextB,
+      status: engine ? engine.sunStatusAt(seatB.eye, date, minutes) : 'directo',
+    })
+    setCompareOpen(true)
+    if (viewMode === '2d') setViewMode('3d')
+    trackEvent('compare_sectors_open', { sector_a: sectorA, sector_b: sectorB })
+  }
+
+  const changeCompareSector = (side: CompareSide, nextSector: string) => {
+    const current = side === 'a' ? compareA : compareB
+    const filaNext = compareFila(nextSector, current.rowLevel)
+    const next = {
+      sectorId: nextSector,
+      fila: filaNext,
+      rowLevel: current.rowLevel,
+      status: current.status,
+    }
+    const nextA = side === 'a' ? next : compareA
+    const nextB = side === 'b' ? next : compareB
+    refreshCompareSides(nextA, nextB)
+    trackEvent('compare_sectors_change', { side, sector: nextSector, row_level: current.rowLevel })
+  }
+
+  const changeCompareRow = (side: CompareSide, level: RowLevel) => {
+    const current = side === 'a' ? compareA : compareB
+    const next = {
+      ...current,
+      fila: compareFila(current.sectorId, level),
+      rowLevel: level,
+    }
+    const nextA = side === 'a' ? next : compareA
+    const nextB = side === 'b' ? next : compareB
+    refreshCompareSides(nextA, nextB)
+    trackEvent('compare_sectors_change', { side, sector: current.sectorId, row_level: level })
+  }
+
+  const pickCompareSide = (side: CompareSide) => {
+    const current = side === 'a' ? compareA : compareB
+    const next = compareSeatFor(current.sectorId, current.fila)
+    if (!next) return
+    engineRef.current?.pickCompareSeat(next)
+    setCompareOpen(false)
+    applySeatSelection(next)
+    setPoiId('')
+    setFirstPerson(true)
+    trackEvent('compare_sectors_pick', { sector: current.sectorId, side })
+  }
+
+  const onSectorCompareClock = (next: number) => {
+    setMinutes(next)
+    applyLiveClock(date, next)
+    refreshSun(seat ?? currentSeat(), date, next)
+    refreshCompareSides(compareA, compareB, date, next)
+    if (liveWeather) void syncLiveWeather(date, next)
+  }
+
   const title = seat ? seat.sector : poi.name
   const subtitle = seat
     ? `${seat.tribuna} · Fila ${seat.fila} · Asiento ${seat.asiento}`
     : poi.blurb
 
   return (
-    <div className={`stage ${capturing ? 'capturing' : ''} ${seatNav ? `seat-nav seat-nav-${seatNav.mode}` : ''} ${golesOpen ? 'goles-open' : ''} ${tributeOpen ? 'tribute-open' : ''} ${recibimientoOpen ? 'recibimiento-open' : ''} ${pitchOpen ? 'pitch-open' : ''} ${liveMatchOn ? 'live-match' : ''}`}>
+    <div className={`stage ${capturing ? 'capturing' : ''} ${seatNav ? `seat-nav seat-nav-${seatNav.mode}` : ''} ${golesOpen ? 'goles-open' : ''} ${tributeOpen ? 'tribute-open' : ''} ${recibimientoOpen ? 'recibimiento-open' : ''} ${pitchOpen ? 'pitch-open' : ''} ${liveMatchOn ? 'live-match' : ''} ${compareOpen ? 'compare-open' : ''}`}>
       <canvas ref={canvasRef} />
 
       <div className="pins">
@@ -1006,7 +1183,7 @@ export default function App() {
         </div>
       </header>
 
-      {matchday && !seatNav && !firstPerson && !golesOpen && !tributeOpen && !recibimientoOpen && !pitchOpen && (
+      {matchday && !seatNav && !firstPerson && !golesOpen && !tributeOpen && !recibimientoOpen && !pitchOpen && !compareOpen && (
         <OccupancyControls
           occupancy={occupancy}
           standing={crowdStanding}
@@ -1016,7 +1193,7 @@ export default function App() {
         />
       )}
 
-      {!firstPerson && !seatNav && !golesOpen && !tributeOpen && !recibimientoOpen && !pitchOpen && (
+      {!firstPerson && !seatNav && !golesOpen && !tributeOpen && !recibimientoOpen && !pitchOpen && !compareOpen && (
         <aside className={`context glass ${contextOpen ? 'open' : 'collapsed'}`}>
           <button className="context-toggle" onClick={() => setContextOpen((v) => !v)} aria-expanded={contextOpen}>
             <span className="kicker">{seat ? 'Mi butaca' : `${poi.category} · ${poi.n} / ${POIS.length}`}</span>
@@ -1033,12 +1210,13 @@ export default function App() {
               {seat && (
                 <AbonoPriceChip sectorId={seat.sectorId} sectorName={seat.sector} source="seated_hud" />
               )}
+              <button className="chip" onClick={() => openSectorCompare(seat ? 'seated' : 'hud')}>Comparar</button>
             </>
           )}
         </aside>
       )}
 
-      {!firstPerson && !tourOn && !seatNav && !tributeOpen && !recibimientoOpen && !pitchOpen && (
+      {!firstPerson && !tourOn && !seatNav && !tributeOpen && !recibimientoOpen && !pitchOpen && !compareOpen && (
         <div className="bottom-actions">
           <button className="primary" onClick={() => {
             setModal('explora')
@@ -1048,6 +1226,7 @@ export default function App() {
             setModal('butaca')
             trackEvent('seat_selector_open')
           }}>Mi butaca</button>
+          <button onClick={() => openSectorCompare('hud')}>Comparar</button>
           <button onClick={() => {
             setTourOn(true)
             setTourPlaying(true)
@@ -1068,7 +1247,7 @@ export default function App() {
         </div>
       )}
 
-      {!firstPerson && !tourOn && !seatNav && !golesOpen && !tributeOpen && !recibimientoOpen && !pitchOpen && (
+      {!firstPerson && !tourOn && !seatNav && !golesOpen && !tributeOpen && !recibimientoOpen && !pitchOpen && !compareOpen && (
         <button className="tribute-chip tribute-float glass" onClick={() => openTribute('hud')}>El Jet #11</button>
       )}
 
@@ -1086,7 +1265,7 @@ export default function App() {
         </div>
       )}
 
-      {!firstPerson && !seatNav && (
+      {!firstPerson && !seatNav && !compareOpen && (
         <div className="hud">
           <div
             className="compass glass"
@@ -1228,6 +1407,7 @@ export default function App() {
             <button className={liveMatchOn ? 'on' : ''} onClick={toggleLiveMatch}>
               {liveMatchOn ? 'Partido · on' : 'Partido'}
             </button>
+            <button onClick={() => openSectorCompare('seated')}>Comparar</button>
             <button onClick={leaveStand}>Salir de la grada</button>
           </div>
           {seatNav.mode === 'standing' && (
@@ -1308,7 +1488,7 @@ export default function App() {
         <div className="goles-flash pitch-flash" role="status">¡GOOOOL EN EL GALLARDO!</div>
       )}
 
-      {liveMatchOn && !pitchOpen && !golesOpen && !tributeOpen && !recibimientoOpen && (
+      {liveMatchOn && !pitchOpen && !golesOpen && !tributeOpen && !recibimientoOpen && !compareOpen && (
         <div className="live-match-pill glass" role="status">
           <span>En vivo</span>
           <b>SC {liveMatchHud.homeScore}–{liveMatchHud.awayScore} RIV</b>
@@ -1338,6 +1518,22 @@ export default function App() {
           onToggleAudio={() => void toggleRecibimientoAudio()}
           onShare={openShare}
           onClose={closeRecibimiento}
+        />
+      )}
+
+      {compareOpen && (
+        <SectorCompareOverlay
+          sideA={compareA}
+          sideB={compareB}
+          minutes={minutes}
+          sky={sky}
+          minutesLabel={minutesLabel}
+          onSector={changeCompareSector}
+          onRowLevel={changeCompareRow}
+          onPick={pickCompareSide}
+          onClock={onSectorCompareClock}
+          onSky={(next) => selectSky(next)}
+          onClose={() => closeSectorCompare(true)}
         />
       )}
 
@@ -1454,6 +1650,7 @@ export default function App() {
                     <button onClick={walkToSeat}>Caminar hasta mi butaca</button>
                     <button onClick={() => viewSeat(true)}>Caminar desde aquí</button>
                     <button onClick={openSun}>¿Me da el sol?</button>
+                    <button onClick={() => openSectorCompare('butaca')}>Comparar sectores</button>
                   </div>
                 </div>
               </>

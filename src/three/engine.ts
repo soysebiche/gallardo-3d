@@ -218,6 +218,17 @@ export class GallardoEngine {
   private standWing = 0
   private lookBlend: { yaw: number; pitch: number } | null = null
   private lastSeatNavKey = ''
+  private compareOpen = false
+  private compareCamA = new THREE.PerspectiveCamera(55, 1, 0.35, 1800)
+  private compareCamB = new THREE.PerspectiveCamera(55, 1, 0.35, 1800)
+  private compareLookA = { baseYaw: 0, basePitch: 0, yawOff: 0, pitchOff: 0 }
+  private compareLookB = { baseYaw: 0, basePitch: 0, yawOff: 0, pitchOff: 0 }
+  private compareLookASeatId = ''
+  private compareLookBSeatId = ''
+  private compareDrag: { side: 'a' | 'b'; x: number; y: number } | null = null
+  private compareSnapshot: ViewSnapshot | null = null
+  private compareSeat: SeatRecord | null = null
+  private compareSeatMode: SeatNavMode | null = null
 
   constructor(options: GallardoEngineOptions, dateIso: string, minutes: number) {
     this.canvas = options.canvas
@@ -248,6 +259,8 @@ export class GallardoEngine {
     this.renderer.toneMappingExposure = 0.96
 
     this.camera = new THREE.PerspectiveCamera(55, 1, 1.0, 1800)
+    this.compareCamA = new THREE.PerspectiveCamera(55, 1, 0.35, 1800)
+    this.compareCamB = new THREE.PerspectiveCamera(55, 1, 0.35, 1800)
     this.ortho = new THREE.OrthographicCamera(-120, 120, 120, -120, 1, 600)
     this.camera.position.copy(pitchToWorld(-70, -175, 118))
     this.lookTarget.set(0, 4, 0)
@@ -685,9 +698,88 @@ export class GallardoEngine {
   }
 
   renderFrame(): void {
-    const cam = this.mode === '2d' ? this.ortho : this.camera
-    this.renderer.render(this.scene, cam)
+    this.renderScene()
     this.afterRender?.()
+  }
+
+  openSectorCompare(seatA: SeatRecord, seatB: SeatRecord): void {
+    if (this.tributeOpen) this.dismissTribute()
+    if (this.receptionOpen) this.closeReception()
+    if (this.goalReplay.isVisible()) this.goalReplay.close()
+    if (this.pitchMode) this.exitPitchMode()
+    if (!this.compareOpen) {
+      this.compareSnapshot = this.snapshotView()
+      this.compareSeat = this.seatNavSeat
+      this.compareSeatMode = this.seatNavMode
+    }
+    if (this.seatNavMode) this.clearSeatNav(true)
+    this.exitFirstPerson()
+    if (this.mode === '2d') this.setViewMode('3d')
+    this.fly = null
+    this.cinematic = false
+    this.controls.enabled = false
+    this.compareOpen = true
+    this.compareDrag = null
+    this.placeCompareCamera('a', seatA, true)
+    this.placeCompareCamera('b', seatB, true)
+    this.syncCompareAspects()
+    this.highlightSeat(null)
+    this.pinsNeedSettle = true
+    this.syncLiveMatchVisibility()
+  }
+
+  setCompareSeats(seatA: SeatRecord, seatB: SeatRecord): void {
+    if (!this.compareOpen) {
+      this.openSectorCompare(seatA, seatB)
+      return
+    }
+    const resetA = this.compareLookASeatId !== seatA.id
+    const resetB = this.compareLookBSeatId !== seatB.id
+    this.placeCompareCamera('a', seatA, resetA)
+    this.placeCompareCamera('b', seatB, resetB)
+  }
+
+  closeSectorCompare(restore = true): void {
+    if (!this.compareOpen) return
+    this.compareOpen = false
+    this.compareDrag = null
+    this.restoreFullViewport()
+    const snapshot = this.compareSnapshot
+    const seat = this.compareSeat
+    const seatMode = this.compareSeatMode
+    this.compareSnapshot = null
+    this.compareSeat = null
+    this.compareSeatMode = null
+    this.compareLookASeatId = ''
+    this.compareLookBSeatId = ''
+    if (!restore) {
+      this.controls.enabled = this.mode === '3d' && !this.firstPerson
+      this.pinsNeedSettle = true
+      this.syncLiveMatchVisibility()
+      return
+    }
+    if (seat && (seatMode === 'seated' || seatMode === 'standing')) {
+      this.enterSeated(seat)
+      if (seatMode === 'standing') this.standUp()
+      this.syncLiveMatchVisibility()
+      return
+    }
+    if (snapshot) this.restoreView(snapshot)
+    else {
+      this.controls.enabled = this.mode === '3d'
+    }
+    this.pinsNeedSettle = true
+    this.syncLiveMatchVisibility()
+  }
+
+  pickCompareSeat(seat: SeatRecord): void {
+    this.closeSectorCompare(false)
+    this.enterSeated(seat)
+    this.highlightSeat(seat)
+  }
+
+  isSectorCompare(): boolean {
+    return this.compareOpen
   }
 
   setAfterRender(handler: (() => void) | null): void {
@@ -1252,6 +1344,7 @@ export class GallardoEngine {
     this.renderer.setSize(w, h, false)
     this.camera.aspect = w / Math.max(h, 1)
     this.camera.updateProjectionMatrix()
+    this.syncCompareAspects()
     const aspect = w / Math.max(h, 1)
     const span = 150
     this.ortho.left = -span * aspect
@@ -1293,6 +1386,15 @@ export class GallardoEngine {
 
   private onPointerDown = (event: PointerEvent): void => {
     if (this.cinematic) return
+    if (this.compareOpen) {
+      this.compareDrag = {
+        side: this.compareSideAt(event.clientX, event.clientY),
+        x: event.clientX,
+        y: event.clientY,
+      }
+      this.canvas.setPointerCapture?.(event.pointerId)
+      return
+    }
     if (this.firstPerson) {
       this.dragging = true
       this.lastPointer = { x: event.clientX, y: event.clientY }
@@ -1303,6 +1405,14 @@ export class GallardoEngine {
   }
 
   private onPointerMove = (event: PointerEvent): void => {
+    if (this.compareOpen && this.compareDrag) {
+      const dx = event.clientX - this.compareDrag.x
+      const dy = event.clientY - this.compareDrag.y
+      this.compareDrag.x = event.clientX
+      this.compareDrag.y = event.clientY
+      this.nudgeCompareLook(this.compareDrag.side, dx, dy)
+      return
+    }
     if (this.firstPerson && this.dragging) {
       const dx = event.clientX - this.lastPointer.x
       const dy = event.clientY - this.lastPointer.y
@@ -1320,6 +1430,7 @@ export class GallardoEngine {
 
   private onPointerUp = (event: PointerEvent): void => {
     this.dragging = false
+    this.compareDrag = null
     if (!this.orbitPick.active) return
     const dx = event.clientX - this.orbitPick.x
     const dy = event.clientY - this.orbitPick.y
@@ -1699,7 +1810,7 @@ export class GallardoEngine {
     const pins = POIS.map((poi) => {
       const world = pitchToWorld(poi.u, poi.v, poi.y + 1.2)
       const projected = world.clone().project(cam)
-      const visible = this.pinsVisible && projected.z < 1 && projected.z > -1 && this.mode === '3d' && !this.firstPerson
+      const visible = this.pinsVisible && projected.z < 1 && projected.z > -1 && this.mode === '3d' && !this.firstPerson && !this.compareOpen
       return {
         id: poi.id,
         x: (projected.x * 0.5 + 0.5) * w,
@@ -1773,10 +1884,122 @@ export class GallardoEngine {
     this.world.memorial.update(dt, this.world.waterUniforms.uTime.value)
     this.reception.update(dt, this.nightMix)
     if (!this.cinematic) this.walk(dt)
-    if (!this.fly && !this.firstPerson && !this.cinematic && this.mode === '3d') this.controls.update()
-    const cam = this.mode === '2d' ? this.ortho : this.camera
-    this.renderer.render(this.scene, cam)
+    if (!this.fly && !this.firstPerson && !this.cinematic && !this.compareOpen && this.mode === '3d') this.controls.update()
+    this.renderScene()
     this.afterRender?.()
     this.publishHud(performance.now())
+  }
+
+  private renderScene(): void {
+    if (this.compareOpen) {
+      this.renderCompare()
+      return
+    }
+    this.restoreFullViewport()
+    const cam = this.mode === '2d' ? this.ortho : this.camera
+    this.renderer.render(this.scene, cam)
+  }
+
+  private compareStacked(): boolean {
+    return (this.canvas.clientWidth || window.innerWidth) < 768
+  }
+
+  private compareHalfSize(): { w: number; h: number; halfW: number; halfH: number; stacked: boolean } {
+    const w = this.canvas.clientWidth || window.innerWidth
+    const h = this.canvas.clientHeight || window.innerHeight
+    const stacked = w < 768
+    return {
+      w,
+      h,
+      halfW: stacked ? w : Math.floor(w / 2),
+      halfH: stacked ? Math.floor(h / 2) : h,
+      stacked,
+    }
+  }
+
+  private syncCompareAspects(): void {
+    const { halfW, halfH } = this.compareHalfSize()
+    const aspect = halfW / Math.max(halfH, 1)
+    this.compareCamA.aspect = aspect
+    this.compareCamB.aspect = aspect
+    this.compareCamA.updateProjectionMatrix()
+    this.compareCamB.updateProjectionMatrix()
+  }
+
+  private restoreFullViewport(): void {
+    const w = this.canvas.clientWidth || window.innerWidth
+    const h = this.canvas.clientHeight || window.innerHeight
+    this.renderer.setScissorTest(false)
+    this.renderer.setViewport(0, 0, w, h)
+    this.renderer.setScissor(0, 0, w, h)
+  }
+
+  private renderCompare(): void {
+    const { w, h, halfW, halfH, stacked } = this.compareHalfSize()
+    this.syncCompareAspects()
+    this.renderer.setScissorTest(true)
+    if (stacked) {
+      const topH = h - halfH
+      this.renderer.setViewport(0, halfH, w, topH)
+      this.renderer.setScissor(0, halfH, w, topH)
+      this.renderer.render(this.scene, this.compareCamA)
+      this.renderer.setViewport(0, 0, w, halfH)
+      this.renderer.setScissor(0, 0, w, halfH)
+      this.renderer.render(this.scene, this.compareCamB)
+    } else {
+      const rightW = w - halfW
+      this.renderer.setViewport(0, 0, halfW, h)
+      this.renderer.setScissor(0, 0, halfW, h)
+      this.renderer.render(this.scene, this.compareCamA)
+      this.renderer.setViewport(halfW, 0, rightW, h)
+      this.renderer.setScissor(halfW, 0, rightW, h)
+      this.renderer.render(this.scene, this.compareCamB)
+    }
+    this.renderer.setScissorTest(false)
+  }
+
+  private placeCompareCamera(side: 'a' | 'b', seat: SeatRecord, resetLook: boolean): void {
+    const camera = side === 'a' ? this.compareCamA : this.compareCamB
+    const look = side === 'a' ? this.compareLookA : this.compareLookB
+    camera.position.copy(seat.eye)
+    const dir = PITCH_LOOK.clone().sub(seat.eye)
+    const length = Math.max(dir.length(), 0.001)
+    look.baseYaw = Math.atan2(dir.x, dir.z)
+    look.basePitch = Math.asin(THREE.MathUtils.clamp(dir.y / length, -0.9, 0.9))
+    if (resetLook) {
+      look.yawOff = 0
+      look.pitchOff = 0
+    }
+    if (side === 'a') this.compareLookASeatId = seat.id
+    else this.compareLookBSeatId = seat.id
+    this.applyCompareLook(side)
+  }
+
+  private applyCompareLook(side: 'a' | 'b'): void {
+    const camera = side === 'a' ? this.compareCamA : this.compareCamB
+    const look = side === 'a' ? this.compareLookA : this.compareLookB
+    const yaw = look.baseYaw + look.yawOff
+    const pitch = THREE.MathUtils.clamp(look.basePitch + look.pitchOff, -1.05, 0.55)
+    const dir = new THREE.Vector3(
+      Math.sin(yaw) * Math.cos(pitch),
+      Math.sin(pitch),
+      Math.cos(yaw) * Math.cos(pitch),
+    )
+    camera.lookAt(camera.position.clone().add(dir))
+  }
+
+  private nudgeCompareLook(side: 'a' | 'b', dx: number, dy: number): void {
+    const look = side === 'a' ? this.compareLookA : this.compareLookB
+    look.yawOff = THREE.MathUtils.clamp(look.yawOff - dx * 0.0045, -0.62, 0.62)
+    look.pitchOff = THREE.MathUtils.clamp(look.pitchOff - dy * 0.0036, -0.38, 0.38)
+    this.applyCompareLook(side)
+  }
+
+  private compareSideAt(clientX: number, clientY: number): 'a' | 'b' {
+    const rect = this.canvas.getBoundingClientRect()
+    if (this.compareStacked()) {
+      return clientY - rect.top < rect.height / 2 ? 'a' : 'b'
+    }
+    return clientX - rect.left < rect.width / 2 ? 'a' : 'b'
   }
 }
