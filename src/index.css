@@ -737,7 +737,8 @@ button { cursor: pointer; }
 .stage.capturing .partido-chip,
 .stage.capturing .occupancy-bar,
 .stage.capturing .sightline-badge,
-.stage.capturing .compare-layer {
+.stage.capturing .compare-layer,
+.stage.capturing .real-photo-layer {
   display: none !important;
 }
 
@@ -997,6 +998,9 @@ button { cursor: pointer; }
 }
 .seat-action-bar {
   bottom: max(16px, env(safe-area-inset-bottom));
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: min(860px, calc(100vw - 24px));
 }
 .seat-stand-badge {
   bottom: calc(86px + env(safe-area-inset-bottom, 0px));
@@ -1719,4 +1723,181 @@ button { cursor: pointer; }
   }
   .compare-clock .note { display: none; }
   .compare-clock-head { font-size: 11px; }
+}
+
+.real-photo-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  pointer-events: none;
+}
+.real-photo-layer > * { pointer-events: auto; }
+.real-photo-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(2, 8, 14, 0.48);
+}
+.real-photo-card {
+  position: absolute;
+  top: 78px;
+  right: 14px;
+  bottom: 92px;
+  width: min(420px, calc(100vw - 28px));
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--glass-strong);
+}
+.real-photo-layer.is-expand .real-photo-card {
+  width: min(640px, calc(100vw - 28px));
+  left: auto;
+}
+.real-photo-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: start;
+}
+.real-photo-head h2 {
+  margin: 2px 0 0;
+  font-size: 18px;
+  line-height: 1.2;
+}
+.real-photo-card .close {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  flex: none;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+}
+.real-photo-layout-toggle {
+  display: flex;
+  gap: 6px;
+}
+.real-photo-layout-toggle button,
+.real-photo-thumbs button {
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  padding: 6px 10px;
+  color: #f4fbff;
+}
+.real-photo-layout-toggle button.active,
+.real-photo-thumbs button.active {
+  background: linear-gradient(180deg, #38bdf8, #00a8e8);
+  color: #04202c;
+  font-weight: 700;
+}
+.real-photo-frame {
+  min-height: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #041018;
+  display: grid;
+  place-items: center;
+}
+.real-photo-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+.real-photo-meta {
+  display: grid;
+  gap: 6px;
+}
+.real-photo-badge {
+  justify-self: start;
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 11px;
+  background: rgba(56, 189, 248, 0.16);
+}
+.real-photo-badge.pano {
+  background: rgba(250, 204, 21, 0.16);
+  color: #fde68a;
+}
+.real-photo-caption,
+.real-photo-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.real-photo-note {
+  font-size: 12px;
+  color: #fde68a;
+}
+.real-photo-source {
+  color: #7dd3fc;
+  font-size: 12px;
+  text-decoration: none;
+}
+.real-photo-source:hover { text-decoration: underline; }
+.real-photo-thumbs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.real-photo-thumbs button {
+  flex: none;
+  width: 72px;
+  padding: 4px;
+  border-radius: 12px;
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+}
+.real-photo-thumbs img {
+  display: block;
+  width: 64px;
+  height: 42px;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #041018;
+}
+.real-photo-thumbs span {
+  font-size: 10px;
+  line-height: 1.1;
+}
+
+.stage.real-photo-open .context,
+.stage.real-photo-open .attrib { display: none; }
+
+@media (max-width: 767px) {
+  .real-photo-card.real-photo-sheet {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: min(88vh, 760px);
+    border-radius: 20px 20px 0 0;
+    padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+    grid-template-rows: auto minmax(180px, 42vh) auto auto;
+  }
+  .real-photo-head h2 { font-size: 16px; }
+  .real-photo-frame { min-height: 180px; }
+  .real-photo-thumbs button { width: 68px; }
+  .stage.real-photo-open .seat-action-bar,
+  .stage.real-photo-open .occupancy-seated,
+  .stage.real-photo-open .abono-hud-chip,
+  .stage.real-photo-open .sightline-badge,
+  .stage.real-photo-open .seat-stand-badge,
+  .stage.real-photo-open .seat-dpad {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1100px) {
+  .real-photo-card { width: min(380px, 42vw); }
+  .real-photo-layer.is-expand .real-photo-card { width: min(560px, 58vw); }
 }
