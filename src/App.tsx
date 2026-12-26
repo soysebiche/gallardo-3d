@@ -16,7 +16,9 @@ import { COMPARE_DAY_END, COMPARE_DAY_START, COMPARE_DAY_STEP, defaultMatchDate,
 import { fetchLimaForecast, liveWeatherBadge, resolveLiveWeather, WEATHER_FETCH_ERROR, type LimaForecast, type LimaSky } from './lib/weather'
 import { Vector3 } from 'three'
 import { OccupancyControls, SightlineBadge } from './components/SightlineControls'
+import { RealPhotoViewer, type RealPhotoLayout } from './components/RealPhotoViewer'
 import { SectorCompareOverlay, compareFila, type CompareSideView } from './components/SectorCompare'
+import { getPhotosForStand, normalizeStandId, type StandPhotoStand } from './data/standReferencePhotos'
 import {
   defaultCompareSectors,
   middleAsiento,
@@ -174,6 +176,13 @@ export default function App() {
   const [liveMatchOn, setLiveMatchOn] = useState(false)
   const [liveMatchHud, setLiveMatchHud] = useState<LiveMatchHud>({ active: false, homeScore: 0, awayScore: 0 })
   const pitchPrevFirstPerson = useRef(false)
+  const [realPhotoOpen, setRealPhotoOpen] = useState(false)
+  const realPhotoOpenRef = useRef(false)
+  realPhotoOpenRef.current = realPhotoOpen
+  const [realPhotoId, setRealPhotoId] = useState('occidente-central')
+  const [realPhotoStand, setRealPhotoStand] = useState<StandPhotoStand>('Occidente')
+  const [realPhotoLayout, setRealPhotoLayout] = useState<RealPhotoLayout>('side')
+  const [realPhotoMobile, setRealPhotoMobile] = useState(() => window.innerWidth < 768)
 
   const poi = POIS.find((item) => item.id === poiId) ?? POIS[0]
   const sector = SECTORS.find((item) => item.id === sectorId) ?? SECTORS[2]
@@ -286,6 +295,12 @@ export default function App() {
   }, [pinsOn])
 
   useEffect(() => {
+    const onResize = () => setRealPhotoMobile(window.innerWidth < 768)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  useEffect(() => {
     if (!ambience) return
     const id = window.setInterval(() => {
       ambienceRef.current.setInsideBowl(engineRef.current?.isInsideBowl() ?? true)
@@ -370,6 +385,7 @@ export default function App() {
     if (pitchOpen) closePitch()
     if (recibimientoOpen) closeRecibimiento()
     if (compareOpenRef.current) closeSectorCompare(false)
+    if (realPhotoOpenRef.current) setRealPhotoOpen(false)
     if (engineRef.current?.isSeatNavActive()) engineRef.current.exitSeatNav()
     setModal(null)
     setSeatNav(null)
@@ -756,6 +772,7 @@ export default function App() {
     if (recibimientoOpen) closeRecibimiento()
     if (pitchOpen) closePitch()
     if (compareOpenRef.current) closeSectorCompare(false)
+    if (realPhotoOpenRef.current) setRealPhotoOpen(false)
     setModal(null)
     setGolesOpen(true)
     engineRef.current?.openGoalReplay(golesHud.index || 1)
@@ -826,6 +843,7 @@ export default function App() {
     if (tributeOpen) closeTribute(false)
     if (pitchOpen) closePitch()
     if (compareOpenRef.current) closeSectorCompare(false)
+    if (realPhotoOpenRef.current) setRealPhotoOpen(false)
     if (engineRef.current?.isSeatNavActive()) engineRef.current.exitSeatNav()
     setModal(null)
     setSeatNav(null)
@@ -873,6 +891,7 @@ export default function App() {
     if (tributeOpen) closeTribute(false)
     if (recibimientoOpen) closeRecibimiento()
     if (compareOpenRef.current) closeSectorCompare(false)
+    if (realPhotoOpenRef.current) setRealPhotoOpen(false)
     setModal(null)
     pitchPrevFirstPerson.current = firstPerson
     engineRef.current?.enterPitchMode()
@@ -1032,6 +1051,7 @@ export default function App() {
     if (tributeOpen) closeTribute(false)
     if (recibimientoOpen) closeRecibimiento()
     if (pitchOpen) closePitch()
+    if (realPhotoOpenRef.current) setRealPhotoOpen(false)
 
     const selected = seat ?? (source === 'butaca' || source === 'seated' ? currentSeat() : null)
     const defaults = defaultCompareSectors(selected?.sectorId)
@@ -1076,6 +1096,53 @@ export default function App() {
     setCompareOpen(true)
     if (viewMode === '2d') setViewMode('3d')
     trackEvent('compare_sectors_open', { sector_a: sectorA, sector_b: sectorB })
+  }
+
+  const closeRealPhoto = () => {
+    setRealPhotoOpen(false)
+  }
+
+  const openRealPhoto = (source: 'seated_hud' | 'seat_modal') => {
+    if (tourOn) {
+      setTourOn(false)
+      setTourPlaying(false)
+    }
+    if (golesOpen) {
+      engineRef.current?.closeGoalReplay()
+      setGolesOpen(false)
+    }
+    if (tributeOpen) closeTribute(false)
+    if (recibimientoOpen) closeRecibimiento()
+    if (pitchOpen) closePitch()
+    if (compareOpenRef.current) closeSectorCompare(true)
+
+    const seated = seatNavRef.current
+    const selected = seated?.mode === 'standing'
+      ? seated.nearest
+      : seated?.seat ?? seat ?? (source === 'seat_modal' ? currentSeat() : null)
+    const stand = normalizeStandId(selected?.tribuna ?? tribuna)
+    const photos = getPhotosForStand(stand)
+    const primary = photos[0]
+    setRealPhotoStand(stand)
+    setRealPhotoId(primary.id)
+    setRealPhotoLayout('side')
+    setModal(null)
+    if (source === 'seat_modal' && selected && !engineRef.current?.isSeatNavActive()) {
+      setSeat(selected)
+      setPoiId('')
+      engineRef.current?.highlightSeat(selected)
+      engineRef.current?.flyToSeat(selected, true)
+      setFirstPerson(false)
+      refreshSun(selected)
+    }
+    setRealPhotoOpen(true)
+    trackEvent('real_photo_open', { stand, photo_id: primary.id, source })
+  }
+
+  const selectRealPhoto = (photoId: string) => {
+    if (photoId === realPhotoId) return
+    setRealPhotoId(photoId)
+    trackEvent('real_photo_switch', { photo_id: photoId, stand: realPhotoStand })
   }
 
   const changeCompareSector = (side: CompareSide, nextSector: string) => {
@@ -1132,7 +1199,7 @@ export default function App() {
     : poi.blurb
 
   return (
-    <div className={`stage ${capturing ? 'capturing' : ''} ${seatNav ? `seat-nav seat-nav-${seatNav.mode}` : ''} ${golesOpen ? 'goles-open' : ''} ${tributeOpen ? 'tribute-open' : ''} ${recibimientoOpen ? 'recibimiento-open' : ''} ${pitchOpen ? 'pitch-open' : ''} ${liveMatchOn ? 'live-match' : ''} ${compareOpen ? 'compare-open' : ''}`}>
+    <div className={`stage ${capturing ? 'capturing' : ''} ${seatNav ? `seat-nav seat-nav-${seatNav.mode}` : ''} ${golesOpen ? 'goles-open' : ''} ${tributeOpen ? 'tribute-open' : ''} ${recibimientoOpen ? 'recibimiento-open' : ''} ${pitchOpen ? 'pitch-open' : ''} ${liveMatchOn ? 'live-match' : ''} ${compareOpen ? 'compare-open' : ''} ${realPhotoOpen ? 'real-photo-open' : ''}`}>
       <canvas ref={canvasRef} />
 
       <div className="pins">
@@ -1408,6 +1475,10 @@ export default function App() {
               {liveMatchOn ? 'Partido · on' : 'Partido'}
             </button>
             <button onClick={() => openSectorCompare('seated')}>Comparar</button>
+            <button className={realPhotoOpen ? 'on' : ''} onClick={() => {
+              if (realPhotoOpen) closeRealPhoto()
+              else openRealPhoto('seated_hud')
+            }}>Foto real</button>
             <button onClick={leaveStand}>Salir de la grada</button>
           </div>
           {seatNav.mode === 'standing' && (
@@ -1537,6 +1608,19 @@ export default function App() {
         />
       )}
 
+      {realPhotoOpen && (
+        <RealPhotoViewer
+          photos={getPhotosForStand(realPhotoStand)}
+          photoId={realPhotoId}
+          stand={realPhotoStand}
+          layout={realPhotoLayout}
+          mobile={realPhotoMobile}
+          onSelect={selectRealPhoto}
+          onLayout={setRealPhotoLayout}
+          onClose={closeRealPhoto}
+        />
+      )}
+
       {toast && <div className="toast glass">{toast}</div>}
 
       <p className="attrib">Satélite: Esri World Imagery · Edificios: © OpenStreetMap contributors</p>
@@ -1651,6 +1735,7 @@ export default function App() {
                     <button onClick={() => viewSeat(true)}>Caminar desde aquí</button>
                     <button onClick={openSun}>¿Me da el sol?</button>
                     <button onClick={() => openSectorCompare('butaca')}>Comparar sectores</button>
+                    <button onClick={() => openRealPhoto('seat_modal')}>Ver foto real de esta tribuna</button>
                   </div>
                 </div>
               </>
