@@ -1373,12 +1373,14 @@ export default function App() {
           <button
             type="button"
             className="seated-pill glass"
+            aria-label={`${seatedSeat.sector} · Fila ${seatedSeat.fila} · Asiento ${seatedSeat.asiento}`}
             onClick={() => {
               setButacasPane('mapa')
               toggleSheet('butacas')
             }}
           >
-            {seatedSeat.sector} · Fila {seatedSeat.fila} · Asiento {seatedSeat.asiento}
+            <span className="seated-pill-sector">{seatedSeat.sector}</span>
+            <span className="seated-pill-seat">Fila {seatedSeat.fila} · Asiento {seatedSeat.asiento}</span>
           </button>
           <div className="nav-tools">
             <button type="button" className="nav-icon glass" aria-label="Sol y sombra" onClick={openSun}>
