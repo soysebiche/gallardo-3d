@@ -442,10 +442,10 @@ export function floodHaloTexture(): THREE.CanvasTexture {
   if (hit) return hit
   const { canvas, ctx } = makeCanvas(128, 128)
   const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 62)
-  g.addColorStop(0, 'rgba(255,248,220,0.95)')
-  g.addColorStop(0.18, 'rgba(255,236,180,0.45)')
-  g.addColorStop(0.55, 'rgba(255,220,140,0.12)')
-  g.addColorStop(1, 'rgba(255,210,120,0)')
+  g.addColorStop(0, 'rgba(248,250,252,0.92)')
+  g.addColorStop(0.18, 'rgba(224,242,254,0.38)')
+  g.addColorStop(0.55, 'rgba(186,230,253,0.1)')
+  g.addColorStop(1, 'rgba(186,230,253,0)')
   ctx.fillStyle = g
   ctx.fillRect(0, 0, 128, 128)
   const tex = toTexture(canvas, true)
@@ -702,7 +702,7 @@ function upgradeOne(mesh: THREE.Mesh, material: THREE.Material): THREE.Material 
   }
 
   if (matName === 'Floodlight_LED_Lamp') {
-    material.emissive = new THREE.Color('#fff4cc')
+    material.emissive = new THREE.Color('#e0f2fe')
     material.emissiveIntensity = 0
     material.roughness = 0.2
     material.metalness = 0.05

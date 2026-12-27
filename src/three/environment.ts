@@ -86,7 +86,7 @@ export function createAtmosphere(
     const sprite = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: haloMap,
-        color: 0xfff1c8,
+        color: 0xe0f2fe,
         transparent: true,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
@@ -94,7 +94,7 @@ export function createAtmosphere(
       }),
     )
     sprite.position.copy(pos)
-    sprite.scale.set(18, 18, 1)
+    sprite.scale.set(14, 9, 1)
     scene.add(sprite)
     return sprite
   })
@@ -179,7 +179,7 @@ export function createAtmosphere(
     setNightMix: (mix) => {
       halos.forEach((halo) => {
         const mat = halo.material as THREE.SpriteMaterial
-        mat.opacity = mix * 0.9
+        mat.opacity = mix * 0.48
       })
     },
     dispose: () => {

@@ -568,7 +568,66 @@ function addPopularNorte(group: THREE.Group): void {
   addFacingPlane(group, 58, 6.1, PN_IN - 1.12, 0, 3.15, 'ssw', netMat, 'PopularNorte_Safety_Net')
 }
 
-function addFloodUpgrade(group: THREE.Group, model: THREE.Object3D): { cones: THREE.Mesh[]; banks: THREE.MeshStandardMaterial[] } {
+function floodGlowTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = makeCanvas(256, 256)
+  const glow = ctx.createRadialGradient(128, 128, 4, 128, 128, 124)
+  glow.addColorStop(0, 'rgba(248,250,252,0.95)')
+  glow.addColorStop(0.16, 'rgba(224,242,254,0.42)')
+  glow.addColorStop(0.42, 'rgba(186,230,253,0.14)')
+  glow.addColorStop(0.72, 'rgba(186,230,253,0.04)')
+  glow.addColorStop(1, 'rgba(186,230,253,0)')
+  ctx.fillStyle = glow
+  ctx.fillRect(0, 0, 256, 256)
+  return configureMap(new THREE.CanvasTexture(canvas), 4)
+}
+
+function createFloodBeamMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uOpacity: { value: 0 },
+      uColor: { value: new THREE.Color('#e0f2fe') },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      varying vec3 vNormal;
+      varying vec3 vView;
+      void main() {
+        vUv = uv;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        vNormal = normalize(normalMatrix * normal);
+        vView = normalize(-mvPosition.xyz);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: `
+      uniform float uOpacity;
+      uniform vec3 uColor;
+      varying vec2 vUv;
+      varying vec3 vNormal;
+      varying vec3 vView;
+      void main() {
+        float facing = abs(dot(normalize(vNormal), normalize(vView)));
+        float rim = pow(clamp(facing, 0.0, 1.0), 1.55);
+        float along = clamp(vUv.y, 0.0, 1.0);
+        float lampFade = 1.0 - smoothstep(0.9, 1.0, along);
+        float pitchFade = smoothstep(0.0, 0.52, along);
+        float alpha = uOpacity * rim * lampFade * pitchFade;
+        if (alpha < 0.0015) discard;
+        gl_FragColor = vec4(uColor, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  })
+}
+
+function addFloodUpgrade(
+  group: THREE.Group,
+  model: THREE.Object3D,
+): { cones: THREE.Mesh[]; banks: THREE.MeshStandardMaterial[]; glows: THREE.Sprite[] } {
   const towers = model.getObjectByName('Floodlight_Towers_V3')
   towers?.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return
@@ -576,8 +635,8 @@ function addFloodUpgrade(group: THREE.Group, model: THREE.Object3D): { cones: TH
     mats.forEach((material) => {
       if (!(material instanceof THREE.MeshStandardMaterial)) return
       if (material.name === 'Floodlight_LED_Lamp') {
-        material.color.set('#ffffff')
-        material.emissive.set('#ffffff')
+        material.color.set('#f8fafc')
+        material.emissive.set('#e0f2fe')
         return
       }
       if (material.name === 'Floodlight_Lamp_Housing') {
@@ -604,12 +663,16 @@ function addFloodUpgrade(group: THREE.Group, model: THREE.Object3D): { cones: TH
   const bankTex = canvasMap(paintLedBank, 512, 256)
   const banks: THREE.MeshStandardMaterial[] = []
   const cones: THREE.Mesh[] = []
+  const glows: THREE.Sprite[] = []
+  const glowMap = floodGlowTexture()
   const target = new THREE.Vector3(0, 1.2, 0)
+  const yAxis = new THREE.Vector3(0, 1, 0)
+  const beamLength = 34
 
   heads.forEach((head, i) => {
     const bankMat = new THREE.MeshStandardMaterial({
       map: bankTex,
-      emissive: new THREE.Color('#ffffff'),
+      emissive: new THREE.Color('#f8fafc'),
       emissiveMap: bankTex,
       emissiveIntensity: 0,
       roughness: 0.18,
@@ -624,26 +687,36 @@ function addFloodUpgrade(group: THREE.Group, model: THREE.Object3D): { cones: TH
     bank.translateZ(0.55)
     group.add(bank)
 
-    const coneMat = new THREE.MeshBasicMaterial({
-      color: 0xf4f8ff,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-    })
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(14, 36, 18, 1, true), coneMat)
+    const glow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: glowMap,
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+      }),
+    )
+    glow.name = `Floodlight_Glow_${i}`
+    glow.position.copy(head)
+    glow.scale.set(13.5, 8.2, 1)
+    glow.renderOrder = 4
+    group.add(glow)
+    glows.push(glow)
+
+    const coneMat = createFloodBeamMaterial()
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(11.5, beamLength, 32, 10, true), coneMat)
     cone.name = `Floodlight_Cone_${i}`
-    const mid = head.clone().lerp(target, 0.42)
-    cone.position.copy(mid)
-    cone.lookAt(target)
-    cone.rotateX(Math.PI / 2)
+    const beamDir = target.clone().sub(head).normalize()
+    cone.position.copy(head).addScaledVector(beamDir, beamLength * 0.5)
+    cone.quaternion.setFromUnitVectors(yAxis, beamDir.clone().negate())
     cone.renderOrder = 3
     group.add(cone)
     cones.push(cone)
   })
 
-  return { cones, banks }
+  return { cones, banks, glows }
 }
 
 function loadLogo(file: string): Promise<void> {
@@ -715,8 +788,12 @@ export function applyFidelity2026(model: THREE.Object3D): Fidelity2026Handles {
         bank.emissiveIntensity = mix * 6.4
       })
       floods.cones.forEach((cone) => {
-        const mat = cone.material as THREE.MeshBasicMaterial
-        mat.opacity = mix * 0.2
+        const mat = cone.material as THREE.ShaderMaterial
+        mat.uniforms.uOpacity.value = mix * 0.08
+      })
+      floods.glows.forEach((glow) => {
+        const mat = glow.material as THREE.SpriteMaterial
+        mat.opacity = mix * 0.42
       })
     },
   }
