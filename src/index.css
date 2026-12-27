@@ -2124,14 +2124,40 @@ button { cursor: pointer; }
   background: rgba(2, 6, 23, 0.7);
   border: 1px solid rgba(255, 255, 255, 0.15);
 }
+.seated-exit {
+  flex: none;
+  white-space: nowrap;
+}
 .seated-pill {
   flex: 1 1 auto;
   min-width: 0;
   max-width: min(360px, calc(100vw - 168px));
+  min-height: 0;
+  padding: 4px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  overflow: hidden;
+}
+.seated-pill-sector,
+.seated-pill-seat {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  line-height: 1.15;
+}
+.seated-pill-sector {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.seated-pill-seat {
+  max-width: none;
+  font-size: 11px;
+  color: #7dd3fc;
 }
 
 .cam-cluster {
@@ -2384,6 +2410,8 @@ button { cursor: pointer; }
     left: 8px;
     right: 8px;
   }
+  .seated-top { gap: 6px; }
+  .seated-pill { max-width: min(360px, calc(100vw - 176px)); }
   .nav-icon { width: 40px; height: 40px; }
   .nav-dock { width: calc(100vw - 12px); }
   .nav-dock button span { font-size: 10px; }
@@ -2428,5 +2456,5 @@ button { cursor: pointer; }
 @media (max-width: 390px) {
   .nav-brand strong { font-size: 12px; }
   .nav-dock button span { font-size: 9.5px; }
-  .seated-pill { font-size: 11px; }
+  .seated-pill-sector { font-size: 12px; }
 }
