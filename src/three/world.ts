@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import geometry from '../data/geometry.json'
-import { SECTORS, SPONSORS, type SectorDef } from '../data/catalog'
+import { SECTORS, type SectorDef } from '../data/catalog'
 import { ESE, HALF_L, HALF_W, pitchToWorld, yawFromPitch } from './frame'
 import {
   applyPbr,
@@ -10,7 +10,6 @@ import {
   concreteMaps,
   crestTexture,
   grassMaps,
-  ledSponsorTexture,
   netTexture,
   pitchMarkingTexture,
   sponsorTexture,
@@ -19,6 +18,13 @@ import {
   tunnelStripeTexture,
   waterBump,
 } from './textures'
+import {
+  applyStandSponsorLogos,
+  buildPerimeterBoards,
+  setPerimeterAnisotropy,
+  type LedBoardHandle,
+  type PerimeterBoardKit,
+} from './sponsorBoards'
 import { buildMemorial, type MemorialHandles } from './memorial'
 import { buildUrbanContext } from './urban'
 import { buildCrowd, type CrowdHandles } from './crowd'
@@ -48,7 +54,9 @@ export interface WorldHandles {
   crowd: THREE.Group
   crowdCtl: CrowdHandles
   flags: THREE.Mesh[]
-  ledBoards: Array<{ material: THREE.MeshStandardMaterial; index: number }>
+  ledBoards: LedBoardHandle[]
+  boardKit: PerimeterBoardKit
+  setBoardAnisotropy: (value: number) => void
   scoreboard: THREE.MeshStandardMaterial | null
   interiorBlockers: THREE.Object3D[]
   interiors: THREE.Group
@@ -274,49 +282,6 @@ function addTechnicalArea(root: THREE.Group): void {
   root.add(tableSign)
 }
 
-function buildSponsors(root: THREE.Group): Array<{ material: THREE.MeshStandardMaterial; index: number }> {
-  const boards: Array<{ u: number; v: number; face: 'nne' | 'ssw' | 'ese' | 'wnw' }> = []
-  for (let i = 0; i < 12; i++) {
-    const u = -HALF_L + 6 + i * ((PITCH_L() - 12) / 11)
-    boards.push({ u, v: -HALF_W - 1.22, face: 'ese' })
-    boards.push({ u, v: HALF_W + 1.22, face: 'wnw' })
-  }
-  for (let i = 0; i < 6; i++) {
-    const v = -HALF_W + 8 + i * ((PITCH_W() - 16) / 5)
-    boards.push({ u: -HALF_L - 1.28, v, face: 'nne' })
-    boards.push({ u: HALF_L + 1.28, v, face: 'ssw' })
-  }
-  const ledBoards: Array<{ material: THREE.MeshStandardMaterial; index: number }> = []
-  boards.forEach((b, i) => {
-    const sponsor = SPONSORS[i % SPONSORS.length]
-    const material = new THREE.MeshStandardMaterial({
-      map: ledSponsorTexture(sponsor),
-      emissive: 0x123044,
-      emissiveIntensity: 0.28,
-      roughness: 0.32,
-      metalness: 0.08,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    })
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 0.95), material)
-    placeFacing(mesh, b.u, b.v, 0.58, b.face)
-    root.add(mesh)
-    const alongTouchline = b.face === 'ese' || b.face === 'wnw'
-    const housing = new THREE.Mesh(
-      new THREE.BoxGeometry(alongTouchline ? 0.1 : 6.62, 1.02, alongTouchline ? 6.62 : 0.1),
-      new THREE.MeshStandardMaterial({ color: 0x0b1220, roughness: 0.45, metalness: 0.2 }),
-    )
-    const back = b.face === 'ese' ? -0.08 : b.face === 'wnw' ? 0.08 : 0
-    const backU = b.face === 'nne' ? -0.08 : b.face === 'ssw' ? 0.08 : 0
-    housing.position.copy(pitchToWorld(b.u + backU, b.v + back, 0.56))
-    housing.rotation.y = yawFromPitch()
-    root.add(housing)
-    material.emissiveIntensity = 0.42
-    ledBoards.push({ material, index: i })
-  })
-  return ledBoards
-}
 
 export const OCC_IN = -40.8
 export const OCC_TREAD = 0.86
@@ -685,7 +650,7 @@ export function buildWorld(): WorldHandles {
   const interiorBlockers: THREE.Object3D[] = []
 
   const pitch = buildPitch(root)
-  const ledBoards = buildSponsors(root)
+  const boardKit = buildPerimeterBoards(root)
   const interiors = buildInteriors(root)
 
   const { seats, mesh, highlight } = buildSeats(root)
@@ -710,7 +675,9 @@ export function buildWorld(): WorldHandles {
     crowd,
     crowdCtl,
     flags,
-    ledBoards,
+    ledBoards: boardKit.ledBoards,
+    boardKit,
+    setBoardAnisotropy: (value) => setPerimeterAnisotropy(boardKit, value),
     scoreboard: null,
     interiorBlockers,
     interiors,
@@ -718,6 +685,7 @@ export function buildWorld(): WorldHandles {
     pitch,
     attachModel: (model) => {
       root.add(model)
+      applyStandSponsorLogos(model, boardKit)
       model.traverse((obj) => {
         if (!(obj instanceof THREE.Mesh)) return
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material]

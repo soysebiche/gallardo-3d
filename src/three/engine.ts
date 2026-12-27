@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { POIS, SPONSORS, type Poi } from '../data/catalog'
+import { POIS, type Poi } from '../data/catalog'
 import { limaDate, sampleSun, type SunStatus } from '../lib/sun'
 import type { LimaSky } from '../lib/weather'
 import { createAtmosphere, type AtmosphereHandles } from './environment'
@@ -20,7 +20,8 @@ import {
 } from './pitchPlay'
 import { loadStadiumModel } from './model'
 import { ReceptionShow, receptionCameraPose, type ReceptionCamera } from './reception'
-import { goalScoreboardTexture, ledSponsorTexture, receptionScoreboardTexture } from './textures'
+import { perimeterGlowIntensity } from './sponsorBoards'
+import { goalScoreboardTexture, receptionScoreboardTexture } from './textures'
 import {
   PITCH_LOOK,
   STAND_EYE_LIFT,
@@ -159,8 +160,6 @@ export class GallardoEngine {
   private onPins: GallardoEngineOptions['onPins']
   private canvas: HTMLCanvasElement
   private lookTarget = new THREE.Vector3()
-  private ledPhase = 0
-  private ledClock = 0
   private modelReady = false
   private onProgress?: (ratio: number) => void
   private onReady?: () => void
@@ -298,6 +297,7 @@ export class GallardoEngine {
     this.reception = new ReceptionShow(this.seats, this.mobile)
     this.scene.add(this.reception.root)
     this.world.satelliteAnisotropy(this.renderer.capabilities.getMaxAnisotropy())
+    this.world.setBoardAnisotropy(this.renderer.capabilities.getMaxAnisotropy())
     this.onProgress?.(0.04)
     void this.loadModel()
 
@@ -1883,23 +1883,14 @@ export class GallardoEngine {
     if (this.world.scoreboard) {
       this.world.scoreboard.emissiveIntensity = 0.72 + this.nightMix * 1.35
     }
+    const boardGlow = perimeterGlowIntensity(this.preset, this.nightMix, this.receptionOpen)
     this.world.ledBoards.forEach((board) => {
-      board.material.emissiveIntensity = 0.28 + this.nightMix * 1.15
+      board.material.emissiveIntensity = boardGlow
     })
     this.world.floodLamps.forEach((lamp) => {
       lamp.emissiveIntensity = this.nightMix * 3.6
     })
     this.world.waterUniforms.uTime.value += dt
-    this.ledClock += dt
-    if (this.ledClock > 3.4) {
-      this.ledClock = 0
-      this.ledPhase = (this.ledPhase + 1) % SPONSORS.length
-      this.world.ledBoards.forEach((board) => {
-        const sponsor = SPONSORS[(board.index + this.ledPhase) % SPONSORS.length]
-        board.material.map = ledSponsorTexture(sponsor)
-        board.material.needsUpdate = true
-      })
-    }
     if (this.occupancy !== 'vacio') {
       const t = this.world.waterUniforms.uTime.value
       this.world.flags.forEach((flag, i) => {
