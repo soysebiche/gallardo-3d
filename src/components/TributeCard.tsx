@@ -60,7 +60,7 @@ export function TributeCard({
         <button type="button" className={lightsOn ? 'on' : 'primary'} onClick={onToggleLights}>
           {lightsOn ? 'Apagar luz de homenaje' : 'Encender luz de homenaje'}
         </button>
-        <button type="button" onClick={onClose}>Cerrar</button>
+        <button type="button" onClick={onClose}>✕ Salir</button>
       </div>
     </section>
   )

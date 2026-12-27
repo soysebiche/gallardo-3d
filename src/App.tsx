@@ -16,6 +16,7 @@ import { COMPARE_DAY_END, COMPARE_DAY_START, COMPARE_DAY_STEP, defaultMatchDate,
 import { fetchLimaForecast, liveWeatherBadge, resolveLiveWeather, WEATHER_FETCH_ERROR, type LimaForecast, type LimaSky } from './lib/weather'
 import { Vector3 } from 'three'
 import { OccupancyControls, SightlineBadge } from './components/SightlineControls'
+import { IconAudio, IconCompass, IconEye, IconMore, IconSeat, IconShare, IconSpark, IconSunMoon } from './components/NavIcons'
 import { RealPhotoViewer, type RealPhotoLayout } from './components/RealPhotoViewer'
 import { SectorCompareOverlay, compareFila, type CompareSideView } from './components/SectorCompare'
 import { getPhotosForStand, normalizeStandId, type StandPhotoStand } from './data/standReferencePhotos'
@@ -36,6 +37,7 @@ import type { SeatRecord } from './three/world'
 import { trackEvent } from './utils/analytics'
 
 type PoiSource = 'explore_modal' | 'pin_3d' | 'nav_bar'
+type NavSheet = 'explorar' | 'butacas' | 'experiencias' | 'ambiente'
 
 const PRESETS: Array<{ id: LightPreset; label: string }> = [
   { id: 'dia', label: 'Día' },
@@ -79,13 +81,17 @@ export default function App() {
   const [matchday, setMatchday] = useState(shared.matchday === true)
   const [occupancy, setOccupancy] = useState<OccupancyLevel>(shared.matchday === true ? 'medio' : 'vacio')
   const [crowdStanding, setCrowdStanding] = useState(false)
-  const [contextOpen, setContextOpen] = useState(() => window.innerWidth > 720)
   const [toast, setToast] = useState('')
-  const [modal, setModal] = useState<'explora' | 'butaca' | 'sol' | 'compartir' | null>(null)
+  const [modal, setModal] = useState<'compartir' | null>(null)
+  const [sheet, setSheet] = useState<NavSheet | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [cleanUi, setCleanUi] = useState(false)
+  const [aforoOpen, setAforoOpen] = useState(false)
+  const [butacasPane, setButacasPane] = useState<'mapa' | 'abono'>('mapa')
   const [capturing, setCapturing] = useState(false)
   const [tab, setTab] = useState<'Todo' | Poi['category']>('Todo')
   const [poiId, setPoiId] = useState(shared.poi || 'aerea')
-  const [pinsOn, setPinsOn] = useState(true)
+  const [pinsOn, setPinsOn] = useState(false)
   const tribunaFromShare = (value?: TribunaId): (typeof TRIBUNAS)[number] => {
     if (value === 'oriente') return 'Oriente'
     if (value === 'popular') return 'Popular'
@@ -243,6 +249,7 @@ export default function App() {
       minutes,
     )
     engineRef.current = engine
+    engine.setPinsVisible(false)
     if (shared.date || shared.minutes != null) {
       engine.setDateTime(date, minutes, shared.preset as LightId | undefined)
     }
@@ -324,6 +331,12 @@ export default function App() {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
       if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) return
+      if (event.key === 'Escape') {
+        setSheet(null)
+        setMenuOpen(false)
+        setAforoOpen(false)
+        return
+      }
       if (event.key === 'g' || event.key === 'G') {
         event.preventDefault()
         togglePitchRef.current?.()
@@ -368,6 +381,19 @@ export default function App() {
     window.setTimeout(() => setToast(''), 2800)
   }
 
+  const closePanels = () => {
+    setSheet(null)
+    setMenuOpen(false)
+    setAforoOpen(false)
+    setModal(null)
+  }
+
+  const togglePins = () => {
+    const next = !pinsOn
+    setPinsOn(next)
+    trackEvent('pins_toggle', { enabled: next })
+  }
+
   const applyPreset = (next: LightPreset) => {
     trackEvent('lighting_mode_change', { mode: next })
     setPreset(next)
@@ -391,7 +417,7 @@ export default function App() {
     if (compareOpenRef.current) closeSectorCompare(false)
     if (realPhotoOpenRef.current) setRealPhotoOpen(false)
     if (engineRef.current?.isSeatNavActive()) engineRef.current.exitSeatNav()
-    setModal(null)
+    closePanels()
     setSeatNav(null)
     setFirstPerson(false)
     setSeat(null)
@@ -439,7 +465,7 @@ export default function App() {
     setSeat(null)
     engineRef.current?.highlightSeat(null)
     engineRef.current?.flyToPoi(next)
-    setModal(null)
+    closePanels()
     setFirstPerson(false)
     setSeatNav(null)
   }
@@ -471,7 +497,7 @@ export default function App() {
       engineRef.current?.flyToSeat(next, true)
       setFirstPerson(false)
     }
-    setModal(null)
+    closePanels()
   }
 
   const walkToSeat = () => {
@@ -489,7 +515,7 @@ export default function App() {
     refreshSun(next)
     engineRef.current?.startWalkToSeat(next)
     setFirstPerson(true)
-    setModal(null)
+    closePanels()
   }
 
   const applySeatSelection = (next: SeatRecord) => {
@@ -555,6 +581,9 @@ export default function App() {
   const commitShareUrl = useCallback((includeSeat: boolean) => writeShareState(shareStateFor(includeSeat)), [shareStateFor])
 
   const openShare = () => {
+    setSheet(null)
+    setMenuOpen(false)
+    setAforoOpen(false)
     setModal('compartir')
     trackEvent('share_modal_open')
   }
@@ -618,7 +647,7 @@ export default function App() {
     setSeat(null)
     setSeatNav(null)
     setPoiId('')
-    setModal(null)
+    closePanels()
   }
 
   const seatForRow = (row: number) => {
@@ -715,7 +744,29 @@ export default function App() {
     if (next) setSeat(next)
     refreshSun(next ?? seat)
     if (compareRows) refreshCompare()
-    setModal('sol')
+    setMenuOpen(false)
+    setAforoOpen(false)
+    setModal(null)
+    setSheet('ambiente')
+  }
+
+  const toggleSheet = (next: NavSheet) => {
+    setMenuOpen(false)
+    setAforoOpen(false)
+    setModal(null)
+    if (sheet === next) {
+      setSheet(null)
+      return
+    }
+    if (next === 'explorar') trackEvent('explore_open')
+    if (next === 'butacas') trackEvent('seat_selector_open')
+    if (next === 'ambiente') {
+      const seatNow = currentSeat()
+      if (seatNow) setSeat(seatNow)
+      refreshSun(seatNow ?? seat)
+      if (compareRows) refreshCompare()
+    }
+    setSheet(next)
   }
 
   const toggleCompareRows = () => {
@@ -782,7 +833,7 @@ export default function App() {
     if (pitchOpen) closePitch()
     if (compareOpenRef.current) closeSectorCompare(false)
     if (realPhotoOpenRef.current) setRealPhotoOpen(false)
-    setModal(null)
+    closePanels()
     setGolesOpen(true)
     engineRef.current?.openGoalReplay(golesHud.index || 1)
     if (viewMode === '2d') setViewMode('3d')
@@ -865,7 +916,7 @@ export default function App() {
     if (compareOpenRef.current) closeSectorCompare(false)
     if (realPhotoOpenRef.current) setRealPhotoOpen(false)
     if (engineRef.current?.isSeatNavActive()) engineRef.current.exitSeatNav()
-    setModal(null)
+    closePanels()
     setSeatNav(null)
     setFirstPerson(false)
     recibimientoPrevRef.current = { preset, matchday, ambience, occupancy, crowdStanding }
@@ -912,7 +963,7 @@ export default function App() {
     if (recibimientoOpen) closeRecibimiento()
     if (compareOpenRef.current) closeSectorCompare(false)
     if (realPhotoOpenRef.current) setRealPhotoOpen(false)
-    setModal(null)
+    closePanels()
     pitchPrevFirstPerson.current = firstPerson
     engineRef.current?.enterPitchMode()
     setPitchOpen(true)
@@ -1100,7 +1151,7 @@ export default function App() {
       showToast('No se pudieron cargar esas butacas para comparar.')
       return
     }
-    setModal(null)
+    closePanels()
     setSeatNav(null)
     setFirstPerson(false)
     engineRef.current?.openSectorCompare(seatA, seatB)
@@ -1146,7 +1197,7 @@ export default function App() {
     setRealPhotoStand(stand)
     setRealPhotoId(primary.id)
     setRealPhotoLayout('side')
-    setModal(null)
+    closePanels()
     if (source === 'seat_modal' && selected && !engineRef.current?.isSeatNavActive()) {
       setSeat(selected)
       setPoiId('')
@@ -1213,13 +1264,17 @@ export default function App() {
     if (liveWeather) void syncLiveWeather(date, next)
   }
 
-  const title = seat ? seat.sector : poi.name
-  const subtitle = seat
-    ? `${seat.tribuna} · Fila ${seat.fila} · Asiento ${seat.asiento}`
-    : poi.blurb
+  const immersive = golesOpen || tributeOpen || recibimientoOpen || pitchOpen || compareOpen
+  const seatedMode = seatNav?.mode === 'seated' || seatNav?.mode === 'standing'
+  const walkMode = firstPerson && !seatNav && !pitchOpen
+  const walkingToSeat = seatNav?.mode === 'walking'
+  const hideMainChrome = cleanUi || immersive || walkMode || walkingToSeat
+  const nightLight = preset === 'noche' || preset === 'atardecer'
+  const occupancyLabel = occupancy === 'vacio' ? 'Vacío' : occupancy === 'medio' ? 'Medio' : 'Lleno'
+  const seatedSeat = seatNav?.mode === 'standing' ? seatNav.nearest : seatNav?.mode === 'seated' ? seatNav.seat : seat
 
   return (
-    <div className={`stage ${capturing ? 'capturing' : ''} ${seatNav ? `seat-nav seat-nav-${seatNav.mode}` : ''} ${golesOpen ? 'goles-open' : ''} ${tributeOpen ? 'tribute-open' : ''} ${recibimientoOpen ? 'recibimiento-open' : ''} ${pitchOpen ? 'pitch-open' : ''} ${liveMatchOn ? 'live-match' : ''} ${compareOpen ? 'compare-open' : ''} ${realPhotoOpen ? 'real-photo-open' : ''}`}>
+    <div className={`stage ${capturing ? 'capturing' : ''} ${cleanUi ? 'clean-ui' : ''} ${seatNav ? `seat-nav seat-nav-${seatNav.mode}` : ''} ${golesOpen ? 'goles-open' : ''} ${tributeOpen ? 'tribute-open' : ''} ${recibimientoOpen ? 'recibimiento-open' : ''} ${pitchOpen ? 'pitch-open' : ''} ${liveMatchOn ? 'live-match' : ''} ${compareOpen ? 'compare-open' : ''} ${realPhotoOpen ? 'real-photo-open' : ''} ${sheet ? 'sheet-open' : ''}`}>
       <canvas ref={canvasRef} />
 
       <div className="pins">
@@ -1237,108 +1292,106 @@ export default function App() {
         ))}
       </div>
 
-      <header className="topbar glass">
-        <div className="brand">
-          <Crest />
-          <div>
-            <strong>Estadio Alberto Gallardo · Sporting Cristal</strong>
-            <span>San Martín de Porres · Lima · v3.0</span>
+      {cleanUi && !capturing && (
+        <button className="show-ui-pill glass" onClick={() => setCleanUi(false)} aria-label="Mostrar interfaz">
+          <IconEye />
+          Mostrar UI
+        </button>
+      )}
+
+      {!hideMainChrome && !seatedMode && (
+        <header className="nav-top">
+          <div className="nav-brand glass">
+            <Crest />
+            <div>
+              <strong>Gallardo 3D</strong>
+              <span>Rímac · Lima</span>
+            </div>
           </div>
-        </div>
-        <div className="presets">
-          {PRESETS.map((item) => (
-            <button key={item.id} className={preset === item.id ? 'active' : ''} onClick={() => applyPreset(item.id)}>
-              {item.label}
+          <div className="nav-tools">
+            <button
+              type="button"
+              className={`nav-icon glass ${sheet === 'ambiente' ? 'on' : ''}`}
+              aria-label="Luz y clima"
+              aria-pressed={sheet === 'ambiente'}
+              onClick={() => toggleSheet('ambiente')}
+            >
+              <IconSunMoon night={nightLight} />
             </button>
-          ))}
-        </div>
-        <div className="top-actions">
-          <button className={ambience ? 'on' : ''} onClick={() => void toggleAmbience()} aria-pressed={ambience}>
-            {ambience ? 'Ambiente · on' : 'Ambiente'}
-          </button>
-          <button className={matchday ? 'on' : ''} onClick={toggleMatchday}>{matchday ? 'Hinchada' : 'Día de partido'}</button>
-          <button className={`recibimiento-chip ${recibimientoOpen ? 'on' : ''}`} onClick={() => {
-            if (recibimientoOpen) closeRecibimiento()
-            else openRecibimiento()
-          }}>Recibimiento</button>
-          <button onClick={openShare}>Compartir</button>
-          <button onClick={() => {
-            const next = !pinsOn
-            setPinsOn(next)
-            trackEvent('pins_toggle', { enabled: next })
-          }}>{pinsOn ? 'Pines' : 'Sin pines'}</button>
-        </div>
-      </header>
-
-      {matchday && !seatNav && !firstPerson && !golesOpen && !tributeOpen && !recibimientoOpen && !pitchOpen && !compareOpen && (
-        <OccupancyControls
-          occupancy={occupancy}
-          standing={crowdStanding}
-          source="hud"
-          onOccupancy={applyOccupancy}
-          onStanding={applyCrowdStanding}
-        />
-      )}
-
-      {!firstPerson && !seatNav && !golesOpen && !tributeOpen && !recibimientoOpen && !pitchOpen && !compareOpen && (
-        <aside className={`context glass ${contextOpen ? 'open' : 'collapsed'}`}>
-          <button className="context-toggle" onClick={() => setContextOpen((v) => !v)} aria-expanded={contextOpen}>
-            <span className="kicker">{seat ? 'Mi butaca' : `${poi.category} · ${poi.n} / ${POIS.length}`}</span>
-            <strong>{title}</strong>
-            <span className="context-caret">{contextOpen ? '▾' : '▸'}</span>
-          </button>
-          {contextOpen && (
-            <>
-              <p>{subtitle}</p>
-              <div className="context-row">
-                <span className={`badge ${sunStatus} ${sky}`}>{weatherStatusLabel(sunStatus, sky)}</span>
-                <button className="chip" onClick={openSun}>¿Me da el sol?</button>
-              </div>
-              {seat && (
-                <AbonoPriceChip sectorId={seat.sectorId} sectorName={seat.sector} source="seated_hud" />
+            <button
+              type="button"
+              className={`nav-icon glass ${ambience ? 'on' : ''}`}
+              aria-label={ambience ? 'Silenciar audio ambiente' : 'Activar audio ambiente'}
+              aria-pressed={ambience}
+              onClick={() => void toggleAmbience()}
+            >
+              <IconAudio on={ambience} />
+            </button>
+            <div className="nav-menu-wrap">
+              <button
+                type="button"
+                className={`nav-icon glass ${menuOpen ? 'on' : ''}`}
+                aria-label="Más opciones"
+                aria-expanded={menuOpen}
+                onClick={() => {
+                  setSheet(null)
+                  setMenuOpen((open) => !open)
+                }}
+              >
+                <IconMore />
+              </button>
+              {menuOpen && (
+                <>
+                  <button type="button" className="nav-dismiss" aria-label="Cerrar menú" onClick={() => setMenuOpen(false)} />
+                  <div className="nav-menu glass" role="menu">
+                    <button type="button" role="menuitem" onClick={openShare}>Compartir</button>
+                    <button type="button" role="menuitem" aria-pressed={pinsOn} onClick={togglePins}>
+                      Pines 3D · {pinsOn ? 'On' : 'Off'}
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => {
+                      setMenuOpen(false)
+                      setCleanUi(true)
+                    }}>Modo limpio (Ocultar UI)</button>
+                    <button type="button" role="menuitem" onClick={() => {
+                      setMenuOpen(false)
+                      openRecibimiento()
+                    }}>Recibimiento nocturno</button>
+                    <button type="button" role="menuitem" aria-pressed={matchday} onClick={() => {
+                      toggleMatchday()
+                    }}>{matchday ? 'Día de partido · On' : 'Día de partido'}</button>
+                  </div>
+                </>
               )}
-              <button className="chip" onClick={() => openSectorCompare(seat ? 'seated' : 'hud')}>Comparar</button>
-            </>
-          )}
-        </aside>
+            </div>
+          </div>
+        </header>
       )}
 
-      {!firstPerson && !tourOn && !seatNav && !tributeOpen && !recibimientoOpen && !pitchOpen && !compareOpen && (
-        <div className="bottom-actions">
-          <button className="primary" onClick={() => {
-            setModal('explora')
-            trackEvent('explore_open')
-          }}>Explora el Gallardo</button>
-          <button onClick={() => {
-            setModal('butaca')
-            trackEvent('seat_selector_open')
-          }}>Mi butaca</button>
-          <button onClick={() => openSectorCompare('hud')}>Comparar</button>
-          <button onClick={() => {
-            setTourOn(true)
-            setTourPlaying(true)
-            setTourIndex(0)
-            trackEvent('guided_tour_toggle', { action: 'start' })
-          }}>Visita guiada</button>
-          <button onClick={() => enterWalk('borde')}>Caminar</button>
-          <button className={golesOpen ? 'primary' : ''} onClick={() => {
-            if (golesOpen) closeGoles()
-            else openGoles()
-          }}>Goles</button>
-          <button className="tribute-chip tribute-chip-bar" onClick={() => openTribute('hud')}>El Jet #11</button>
-          <button className="recibimiento-chip" onClick={openRecibimiento}>Recibimiento</button>
-          <button className="cesped-chip" onClick={openPitch}>Césped</button>
-          <button className={`partido-chip ${liveMatchOn ? 'on' : ''}`} onClick={toggleLiveMatch}>
-            {liveMatchOn ? 'Partido · on' : 'Partido'}
+      {seatedMode && !immersive && !cleanUi && seatedSeat && (
+        <header className="seated-top">
+          <button type="button" className="seated-exit glass" onClick={leaveStand}>← Salir</button>
+          <button
+            type="button"
+            className="seated-pill glass"
+            onClick={() => {
+              setButacasPane('mapa')
+              toggleSheet('butacas')
+            }}
+          >
+            {seatedSeat.sector} · Fila {seatedSeat.fila} · Asiento {seatedSeat.asiento}
           </button>
-        </div>
+          <div className="nav-tools">
+            <button type="button" className="nav-icon glass" aria-label="Sol y sombra" onClick={openSun}>
+              <IconSunMoon night={nightLight} />
+            </button>
+            <button type="button" className="nav-icon glass" aria-label="Compartir" onClick={openShare}>
+              <IconShare />
+            </button>
+          </div>
+        </header>
       )}
 
-      {!firstPerson && !tourOn && !seatNav && !golesOpen && !tributeOpen && !recibimientoOpen && !pitchOpen && !compareOpen && (
-        <button className="tribute-chip tribute-float glass" onClick={() => openTribute('hud')}>El Jet #11</button>
-      )}
-
-      {tourOn && (
+      {tourOn && !cleanUi && (
         <div className="tourbar glass">
           <button onClick={() => setTourIndex((i) => (i - 1 + TOUR_IDS.length) % TOUR_IDS.length)}>Anterior</button>
           <button onClick={() => setTourPlaying((v) => !v)}>{tourPlaying ? 'Pausa' : 'Seguir'}</button>
@@ -1348,12 +1401,12 @@ export default function App() {
             setTourOn(false)
             setTourPlaying(false)
             trackEvent('guided_tour_toggle', { action: 'stop' })
-          }}>Salir</button>
+          }}>✕ Salir</button>
         </div>
       )}
 
-      {!firstPerson && !seatNav && !compareOpen && (
-        <div className="hud">
+      {!firstPerson && !seatNav && !compareOpen && !immersive && !cleanUi && (
+        <div className="hud cam-cluster">
           <div
             className="compass glass"
             title="Norte verdadero"
@@ -1375,33 +1428,46 @@ export default function App() {
             <div className="needle" ref={needleRef} />
           </div>
           <div className="hud-col">
-            <button onClick={() => engineRef.current?.zoomBy(1.2)} aria-label="Acercar">+</button>
-            <button onClick={() => engineRef.current?.zoomBy(0.8)} aria-label="Alejar">−</button>
+            <button className="cam-desktop-only" onClick={() => engineRef.current?.zoomBy(1.2)} aria-label="Acercar">+</button>
+            <button className="cam-desktop-only" onClick={() => engineRef.current?.zoomBy(0.8)} aria-label="Alejar">−</button>
             <button onClick={() => {
               const next = viewMode === '3d' ? '2d' : '3d'
               engineRef.current?.setViewMode(next)
               setViewMode(next)
               trackEvent('camera_mode_toggle', { mode: next })
             }}>{viewMode === '3d' ? '2D' : '3D'}</button>
-            <button onClick={() => {
+            <button className="cam-desktop-only" onClick={() => {
               const enabled = !document.fullscreenElement
               if (enabled) void document.documentElement.requestFullscreen()
               else void document.exitFullscreen()
               trackEvent('fullscreen_toggle', { enabled })
             }} aria-label="Pantalla completa">⛶</button>
           </div>
-          <div className="orbit">
-            <span />
-            <button onClick={() => engineRef.current?.orbitBy(0, -0.12)}>↑</button>
-            <span />
-            <button onClick={() => engineRef.current?.orbitBy(0.16, 0)}>←</button>
-            <button onClick={() => engineRef.current?.orbitBy(0, 0.12)}>↓</button>
-            <button onClick={() => engineRef.current?.orbitBy(-0.16, 0)}>→</button>
-          </div>
         </div>
       )}
 
-      {firstPerson && !seatNav && !pitchOpen && (
+      {!hideMainChrome && !tourOn && !cleanUi && (
+        <nav className="nav-dock glass" aria-label="Navegación principal">
+          <button type="button" className={sheet === 'explorar' ? 'active' : ''} onClick={() => toggleSheet('explorar')}>
+            <IconCompass />
+            <span>Explorar</span>
+          </button>
+          <button type="button" className={sheet === 'butacas' ? 'active' : ''} onClick={() => toggleSheet('butacas')}>
+            <IconSeat />
+            <span>Butacas</span>
+          </button>
+          <button type="button" className={sheet === 'experiencias' ? 'active' : ''} onClick={() => toggleSheet('experiencias')}>
+            <IconSpark />
+            <span>Experiencias</span>
+          </button>
+          <button type="button" className={sheet === 'ambiente' ? 'active' : ''} onClick={() => toggleSheet('ambiente')}>
+            <IconSunMoon night={nightLight} />
+            <span>Ambiente</span>
+          </button>
+        </nav>
+      )}
+
+      {firstPerson && !seatNav && !pitchOpen && !cleanUi && (
         <>
           <button className="walk-exit glass" onClick={() => {
             engineRef.current?.exitFirstPerson()
@@ -1409,12 +1475,8 @@ export default function App() {
             setSeatNav(null)
             trackEvent('walk_mode_toggle', { enabled: false })
           }}>
-            Salir de primera persona
+            ✕ Salir
           </button>
-          {!golesOpen && (
-            <button className="goles-float glass" onClick={openGoles}>Goles</button>
-          )}
-          <button className="cesped-float glass" onClick={openPitch}>Césped</button>
           <div className="walk-pills">
             {WALK_SPOTS.map((spot) => (
               <button key={spot.id} className="glass" onClick={() => enterWalk(spot.id)}>{spot.name}</button>
@@ -1455,7 +1517,7 @@ export default function App() {
         </>
       )}
 
-      {seatNav?.mode === 'walking' && (
+      {seatNav?.mode === 'walking' && !cleanUi && (
         <div className="walk-seat-pill glass" role="status">
           <span>{walkPillLabel(seatNav.seat)}</span>
           <button onClick={() => engineRef.current?.toggleWalkPause()}>
@@ -1463,44 +1525,47 @@ export default function App() {
           </button>
           <button onClick={() => engineRef.current?.turnAroundWalk()}>Dar la vuelta</button>
           <button className="primary" onClick={() => engineRef.current?.skipWalkToSeat()}>Ir al asiento</button>
+          <button onClick={leaveStand}>✕ Salir</button>
         </div>
       )}
 
-      {(seatNav?.mode === 'seated' || seatNav?.mode === 'standing') && (
+      {(seatNav?.mode === 'seated' || seatNav?.mode === 'standing') && !immersive && !cleanUi && (
         <>
-          {seatNav.sightline && occupancy !== 'vacio' && (
+          {seatNav.sightline && occupancy !== 'vacio' && !aforoOpen && (
             <SightlineBadge report={seatNav.sightline} />
           )}
-          <OccupancyControls
-            occupancy={occupancy}
-            standing={crowdStanding}
-            source="seated"
-            onOccupancy={applyOccupancy}
-            onStanding={applyCrowdStanding}
-          />
-          <AbonoPriceChip
-            sectorId={(seatNav.mode === 'standing' ? seatNav.nearest : seatNav.seat).sectorId}
-            sectorName={(seatNav.mode === 'standing' ? seatNav.nearest : seatNav.seat).sector}
-            source="seated_hud"
-          />
-          <div className="seat-action-bar glass">
+          <div className="seated-dock glass">
             <button className={seatNav.mode === 'standing' ? 'on' : ''} onClick={() => {
               if (seatNav.mode === 'standing') sitHere()
               else standUp()
-            }}>Levantarme</button>
-            <button onClick={() => engineRef.current?.lookAtPitch()}>Ver campo</button>
-            {!golesOpen && <button onClick={openGoles}>Goles</button>}
-            <button onClick={openPitch}>Césped</button>
-            <button className={liveMatchOn ? 'on' : ''} onClick={toggleLiveMatch}>
-              {liveMatchOn ? 'Partido · on' : 'Partido'}
-            </button>
-            <button onClick={() => openSectorCompare('seated')}>Comparar</button>
+            }}>{seatNav.mode === 'standing' ? 'Sentarme' : 'Levantarme'}</button>
+            <button className={aforoOpen ? 'on' : ''} onClick={() => {
+              setSheet(null)
+              setAforoOpen((open) => !open)
+            }}>Aforo: {occupancyLabel}</button>
             <button className={realPhotoOpen ? 'on' : ''} onClick={() => {
               if (realPhotoOpen) closeRealPhoto()
               else openRealPhoto('seated_hud')
             }}>Foto real</button>
-            <button onClick={leaveStand}>Salir de la grada</button>
+            <button onClick={() => openSectorCompare('seated')}>Comparar</button>
           </div>
+          {aforoOpen && (
+            <>
+              <button type="button" className="nav-dismiss" aria-label="Cerrar aforo" onClick={() => setAforoOpen(false)} />
+              <div className="aforo-pop glass">
+                <OccupancyControls
+                  occupancy={occupancy}
+                  standing={crowdStanding}
+                  source="seated"
+                  onOccupancy={applyOccupancy}
+                  onStanding={applyCrowdStanding}
+                />
+                {seatNav.sightline && occupancy !== 'vacio' && (
+                  <SightlineBadge report={seatNav.sightline} />
+                )}
+              </div>
+            </>
+          )}
           {seatNav.mode === 'standing' && (
             <>
               <div className="seat-stand-badge glass">
@@ -1585,7 +1650,7 @@ export default function App() {
         <div className="live-match-pill glass" role="status">
           <span>En vivo</span>
           <b>SC {liveMatchHud.homeScore}–{liveMatchHud.awayScore} RIV</b>
-          <button type="button" onClick={toggleLiveMatch}>Cerrar</button>
+          <button type="button" onClick={toggleLiveMatch}>✕ Salir</button>
         </div>
       )}
 
@@ -1657,26 +1722,45 @@ export default function App() {
           pinsOn={pinsOn}
           buildShareUrl={commitShareUrl}
           previewShareUrl={previewShareUrl}
-          onClose={() => { if (!capturing) setModal(null) }}
+          onClose={() => { if (!capturing) closePanels() }}
           onCleanView={() => setCapturing(true)}
           onRestoreView={() => setCapturing(false)}
           onToast={showToast}
         />
       )}
 
-      {modal && modal !== 'compartir' && (
-        <div className={`modal-backdrop ${modal === 'sol' && compareRows ? 'compare-live' : ''}`} onClick={() => setModal(null)}>
-          <div className={`modal glass ${modal === 'sol' ? 'sun-modal' : ''}`} onClick={(event) => event.stopPropagation()}>
-            {modal === 'explora' && (
+      {sheet && !cleanUi && (
+        <div className={`nav-sheet-backdrop ${sheet === 'ambiente' && compareRows ? 'compare-live' : ''}`} onClick={() => closePanels()}>
+          <div
+            className={`nav-sheet glass ${sheet === 'ambiente' ? 'sun-modal' : ''}`}
+            role="dialog"
+            aria-modal="true"
+            aria-label={sheet === 'explorar' ? 'Explorar' : sheet === 'butacas' ? 'Butacas' : sheet === 'experiencias' ? 'Experiencias' : 'Ambiente'}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="nav-sheet-handle" aria-hidden="true" />
+            {sheet === 'explorar' && (
               <>
                 <header>
                   <div>
-                    <h2>Explora el Gallardo</h2>
+                    <h2>Explorar</h2>
                     <p className="note">Elige un punto y la cámara vuela hasta ahí.</p>
                   </div>
-                  <button className="close" onClick={() => setModal(null)}>×</button>
+                  <button className="close" onClick={() => closePanels()}>×</button>
                 </header>
-                <button className="tribute-chip explore-tribute" onClick={() => openTribute('hud')}>El Jet #11</button>
+                <div className="sheet-chips">
+                  <button type="button" onClick={() => {
+                    closePanels()
+                    setTourOn(true)
+                    setTourPlaying(true)
+                    setTourIndex(0)
+                    trackEvent('guided_tour_toggle', { action: 'start' })
+                  }}>Visita guiada</button>
+                  <button type="button" onClick={() => enterWalk('borde')}>Caminar 360°</button>
+                  <button type="button" className={pinsOn ? 'on' : ''} aria-pressed={pinsOn} onClick={togglePins}>
+                    Pines 3D · {pinsOn ? 'On' : 'Off'}
+                  </button>
+                </div>
                 <div className="tabs">
                   {(['Todo', 'Exterior', 'Dentro', 'Césped', 'Gradas'] as const).map((item) => (
                     <button key={item} className={tab === item ? 'active' : ''} onClick={() => {
@@ -1691,12 +1775,6 @@ export default function App() {
                     <h3>{poi.n}. {poi.name}</h3>
                     <p>{poi.blurb}</p>
                     <button className="primary" onClick={() => goPoi(poi, 'explore_modal')}>Elegir la zona</button>
-                    <button onClick={() => {
-                      setModal(null)
-                      setTourOn(true)
-                      setTourPlaying(true)
-                      trackEvent('guided_tour_toggle', { action: 'start' })
-                    }}>Visita guiada</button>
                   </div>
                   <div className="poi-grid">
                     {filteredPois.map((item) => (
@@ -1710,68 +1788,133 @@ export default function App() {
               </>
             )}
 
-            {modal === 'butaca' && (
+            {sheet === 'butacas' && (
               <>
                 <header>
                   <div>
-                    <h2>Elige tu butaca</h2>
+                    <h2>Butacas</h2>
                     <p className="note">Sectores Joinnus: Occidente, Oriente y Popular Norte. La cabecera Sur no está habilitada: da al Río Rímac.</p>
                   </div>
-                  <button className="close" onClick={() => setModal(null)}>×</button>
+                  <button className="close" onClick={() => closePanels()}>×</button>
                 </header>
-                <AbonoPricingCard sectorId={sectorId} sectorName={sector.name} />
-                <div className="seat-layout">
-                  <SeatMap sectorId={sectorId} onPick={onSectorPick} />
-                  <div className="fields">
-                    <div className="tabs">
-                      {TRIBUNAS.map((item) => (
-                        <button key={item} className={tribuna === item ? 'active' : ''} onClick={() => {
-                          setTribuna(item)
-                          const first = SECTORS.find((s) => s.tribuna === item && !s.closed)
-                          if (first) onSectorPick(first.id)
-                        }}>{item}</button>
-                      ))}
-                    </div>
-                    <label>Sector
-                      <select value={sectorId} onChange={(e) => onSectorPick(e.target.value)}>
-                        {sectorsForTribuna.map((item) => (
-                          <option key={item.id} value={item.id} disabled={item.closed}>{item.name}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>Fila
-                      <select value={fila} onChange={(e) => setFila(Number(e.target.value))}>
-                        {Array.from({ length: sector.rows }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
-                      </select>
-                    </label>
-                    <label>Asiento
-                      <select value={asiento} onChange={(e) => setAsiento(Number(e.target.value))}>
-                        {Array.from({ length: sector.seats }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
-                      </select>
-                    </label>
-                    <p className="note">{sector.note}</p>
-                    <p className="estimate-badge">Filas y asientos estimados · pendiente de calibrar con el mapa en vivo de Joinnus</p>
-                    <p className="note">Estado de sol ahora: {weatherStatusLabel(engineRef.current?.sunStatusAt(currentSeat()?.eye ?? fallbackPoint(), date, minutes) ?? 'directo', sky)}</p>
-                    <button className="primary" onClick={() => viewSeat(false)}>Ver desde aquí</button>
-                    <button onClick={walkToSeat}>Caminar hasta mi butaca</button>
-                    <button onClick={() => viewSeat(true)}>Caminar desde aquí</button>
-                    <button onClick={openSun}>¿Me da el sol?</button>
-                    <button onClick={() => openSectorCompare('butaca')}>Comparar sectores</button>
-                    <button onClick={() => openRealPhoto('seat_modal')}>Ver foto real de esta tribuna</button>
-                  </div>
+                <div className="sheet-chips">
+                  <button type="button" className={butacasPane === 'mapa' ? 'on' : ''} onClick={() => setButacasPane('mapa')}>Mapa</button>
+                  <button type="button" onClick={() => openSectorCompare(seatedMode ? 'seated' : 'butaca')}>Comparar 2 sectores</button>
+                  <button type="button" className={butacasPane === 'abono' ? 'on' : ''} onClick={() => setButacasPane('abono')}>Abono 2027</button>
                 </div>
+                {butacasPane === 'abono' ? (
+                  <AbonoPricingCard sectorId={sectorId} sectorName={sector.name} />
+                ) : (
+                  <>
+                    <AbonoPriceChip sectorId={sectorId} sectorName={sector.name} source="seated_hud" />
+                    <div className="seat-layout">
+                      <SeatMap sectorId={sectorId} onPick={onSectorPick} />
+                      <div className="fields">
+                        <div className="tabs">
+                          {TRIBUNAS.map((item) => (
+                            <button key={item} className={tribuna === item ? 'active' : ''} onClick={() => {
+                              setTribuna(item)
+                              const first = SECTORS.find((s) => s.tribuna === item && !s.closed)
+                              if (first) onSectorPick(first.id)
+                            }}>{item}</button>
+                          ))}
+                        </div>
+                        <label>Sector
+                          <select value={sectorId} onChange={(e) => onSectorPick(e.target.value)}>
+                            {sectorsForTribuna.map((item) => (
+                              <option key={item.id} value={item.id} disabled={item.closed}>{item.name}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>Fila
+                          <select value={fila} onChange={(e) => setFila(Number(e.target.value))}>
+                            {Array.from({ length: sector.rows }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+                          </select>
+                        </label>
+                        <label>Asiento
+                          <select value={asiento} onChange={(e) => setAsiento(Number(e.target.value))}>
+                            {Array.from({ length: sector.seats }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+                          </select>
+                        </label>
+                        <p className="note">{sector.note}</p>
+                        <p className="estimate-badge">Filas y asientos estimados · pendiente de calibrar con el mapa en vivo de Joinnus</p>
+                        <p className="note">Estado de sol ahora: {weatherStatusLabel(engineRef.current?.sunStatusAt(currentSeat()?.eye ?? fallbackPoint(), date, minutes) ?? 'directo', sky)}</p>
+                        <button className="primary" onClick={() => viewSeat(false)}>Ver desde aquí</button>
+                        <button onClick={walkToSeat}>Caminar hasta mi butaca</button>
+                        <button onClick={() => viewSeat(true)}>Caminar desde aquí</button>
+                        <button onClick={() => engineRef.current?.lookAtPitch()}>Ver campo</button>
+                        <button onClick={openSun}>¿Me da el sol?</button>
+                        <button onClick={() => openRealPhoto('seat_modal')}>Ver foto real de esta tribuna</button>
+                      </div>
+                    </div>
+                  </>
+                )}
               </>
             )}
 
-            {modal === 'sol' && (
+            {sheet === 'experiencias' && (
               <>
                 <header>
                   <div>
-                    <h2>¿Me da el sol?</h2>
-                    <p className="note">Cálculo astronómico para Lima, con la sombra real del techo de Occidente.</p>
+                    <h2>Experiencias</h2>
+                    <p className="note">Modos de partido e interacción en el Gallardo.</p>
                   </div>
-                  <button className="close" onClick={() => setModal(null)}>×</button>
+                  <button className="close" onClick={() => closePanels()}>×</button>
                 </header>
+                <div className="exp-grid">
+                  <button type="button" onClick={() => { closePanels(); openRecibimiento() }}>
+                    <b>Recibimiento nocturno</b>
+                    <span>Noche, humo celeste y la hinchada de local.</span>
+                  </button>
+                  <button type="button" className={matchday ? 'on' : ''} onClick={toggleMatchday}>
+                    <b>Día de partido</b>
+                    <span>{matchday ? 'Hinchada activa' : 'Activa el ambiente de partido.'}</span>
+                  </button>
+                  <button type="button" onClick={() => { closePanels(); openGoles() }}>
+                    <b>Goles 3D</b>
+                    <span>Cuatro partidos históricos verificados.</span>
+                  </button>
+                  <button type="button" className={liveMatchOn ? 'on' : ''} onClick={() => { closePanels(); toggleLiveMatch() }}>
+                    <b>Partido 11v11</b>
+                    <span>{liveMatchOn ? 'Simulación en vivo' : 'Celestes vs. rival en el campo.'}</span>
+                  </button>
+                  <button type="button" onClick={() => { closePanels(); openPitch() }}>
+                    <b>Bajar al césped</b>
+                    <span>Camina, regatea y patea al arco.</span>
+                  </button>
+                  <button type="button" onClick={() => { closePanels(); openTribute('hud') }}>
+                    <b>Homenaje El Jet #11</b>
+                    <span>Memorial 3D de Alberto Gallardo.</span>
+                  </button>
+                </div>
+                {matchday && (
+                  <OccupancyControls
+                    occupancy={occupancy}
+                    standing={crowdStanding}
+                    source="hud"
+                    onOccupancy={applyOccupancy}
+                    onStanding={applyCrowdStanding}
+                  />
+                )}
+              </>
+            )}
+
+            {sheet === 'ambiente' && (
+              <>
+                <header>
+                  <div>
+                    <h2>Ambiente</h2>
+                    <p className="note">Luz, sol y clima de Lima sobre el Gallardo.</p>
+                  </div>
+                  <button className="close" onClick={() => closePanels()}>×</button>
+                </header>
+                <div className="presets sheet-presets">
+                  {PRESETS.map((item) => (
+                    <button key={item.id} className={preset === item.id ? 'active' : ''} onClick={() => applyPreset(item.id)}>
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
                 <div className="sun-fields">
                   <label>Fecha
                     <input type="date" value={date} onChange={(e) => {
@@ -1829,12 +1972,17 @@ export default function App() {
                   onSelectRow={selectCompareRow}
                   onClock={onCompareClock}
                 />
+                <div className="sheet-chips">
+                  <button type="button" className={ambience ? 'on' : ''} aria-pressed={ambience} onClick={() => void toggleAmbience()}>
+                    Audio ambiente · {ambience ? 'On' : 'Off'}
+                  </button>
+                </div>
                 <button className="primary" onClick={() => {
                   trackEvent('sun_simulator_apply', { date, time: minutesLabel(minutes), sun_state: sunStatus })
                   engineRef.current?.setDateTime(date, minutes)
                   const current = engineRef.current?.getDateTime()
                   if (current) setPreset(current.preset)
-                  setModal(null)
+                  closePanels()
                 }}>Ver con esta luz</button>
               </>
             )}

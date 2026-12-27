@@ -26,7 +26,7 @@ export function PitchDock({
       <div className="pitch-top glass" role="status">
         <span>Césped · Gallardo</span>
         <b>Goles {goals}</b>
-        <button type="button" onClick={onExit}>Salir</button>
+        <button type="button" onClick={onExit}>✕ Salir</button>
       </div>
 
       <div

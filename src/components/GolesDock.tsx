@@ -100,7 +100,7 @@ export function GolesDock({
         </button>
         <button type="button" onClick={onSeatCamera}>Ver desde mi butaca</button>
         <button type="button" onClick={onBroadcastCamera}>Ángulo del gol</button>
-        <button type="button" onClick={onClose}>Cerrar</button>
+        <button type="button" onClick={onClose}>✕ Salir</button>
       </div>
     </section>
   )

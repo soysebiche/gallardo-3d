@@ -71,7 +71,7 @@ export function RecibimientoDock({
 
       <div className="recibimiento-controls">
         <button type="button" className="primary" onClick={onShare}>Grabar / Foto</button>
-        <button type="button" onClick={onClose}>Salir</button>
+        <button type="button" onClick={onClose}>✕ Salir</button>
       </div>
     </section>
   )
