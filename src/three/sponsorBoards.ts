@@ -33,7 +33,7 @@ interface StripRecord {
 }
 
 const TILT = THREE.MathUtils.degToRad(7)
-const BOARD_H = 1.0
+const BOARD_H = 1.15
 const BOARD_BOTTOM = 0.035
 const TOUCH_OFFSET = 1.28
 const GOAL_OFFSET = 1.32
@@ -77,11 +77,6 @@ const SEQUENCE: SponsorDef[] = [
   SPONSORS_2026[9],
   CLUB_PANEL,
 ]
-
-const ORI_BACK = 40.6 + 13 * 0.86 + 1.0
-const ORI_TOP = 0.55 + 13 * 0.39
-const PN_BACK = HALF_L + 4.6 + 13 * 0.8 + 1.0
-const PN_TOP = 0.6 + 13 * 0.38
 
 const logoImages = new Map<string, HTMLImageElement>()
 let logosRequested = false
@@ -129,9 +124,11 @@ function configureTexture(texture: THREE.CanvasTexture, anisotropy: number): voi
   texture.anisotropy = anisotropy
   texture.wrapS = THREE.ClampToEdgeWrapping
   texture.wrapT = THREE.ClampToEdgeWrapping
-  texture.minFilter = THREE.LinearMipmapLinearFilter
+  texture.repeat.set(1, 1)
+  texture.offset.set(0, 0)
+  texture.minFilter = THREE.LinearFilter
   texture.magFilter = THREE.LinearFilter
-  texture.generateMipmaps = true
+  texture.generateMipmaps = false
   texture.needsUpdate = true
 }
 
@@ -140,9 +137,10 @@ function ledMaterial(texture: THREE.CanvasTexture): THREE.MeshStandardMaterial {
     map: texture,
     emissive: new THREE.Color('#ffffff'),
     emissiveMap: texture,
-    emissiveIntensity: 0.15,
-    roughness: 0.28,
-    metalness: 0.06,
+    emissiveIntensity: 0.22,
+    roughness: 0.42,
+    metalness: 0,
+    side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
@@ -168,9 +166,11 @@ function drawLogo(
 ): void {
   const maxW = Math.max(8, w - padX * 2)
   const maxH = Math.max(8, h - padY * 2)
-  const scale = Math.min(maxW / img.width, maxH / img.height)
-  const dw = img.width * scale
-  const dh = img.height * scale
+  const iw = img.naturalWidth || img.width
+  const ih = img.naturalHeight || img.height
+  const scale = Math.min(maxW / iw, maxH / ih)
+  const dw = iw * scale
+  const dh = ih * scale
   ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh)
 }
 
@@ -191,11 +191,22 @@ function paintPanel(
   ctx.fillRect(x, y + h * 0.045, w, Math.max(2, h * 0.02))
 
   const img = logoImages.get(sponsor.file)
-  if (img) {
-    const padX = sponsor.kind === 'club' ? w * 0.28 : w * 0.1
-    const padY = sponsor.kind === 'club' ? h * 0.12 : h * 0.16
+  const padX = Math.max(w * 0.14, sponsor.kind === 'club' ? w * 0.28 : w * 0.16)
+  const padY = Math.max(h * 0.14, sponsor.kind === 'club' ? h * 0.16 : h * 0.18)
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(x + 4, y + 4, w - 8, h - 8)
+  ctx.clip()
+  if (img && img.naturalWidth > 0) {
     drawLogo(ctx, img, x, y, w, h, padX, padY)
+  } else {
+    ctx.fillStyle = sponsor.id === 'pagoefectivo' ? '#111827' : '#ffffff'
+    ctx.font = `bold ${Math.round(h * 0.32)}px Arial, sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(sponsor.id.replace('-', ' ').toUpperCase(), x + w / 2, y + h / 2, w * (1 - padX * 2))
   }
+  ctx.restore()
 
   ctx.fillStyle = 'rgba(8,10,14,0.55)'
   ctx.fillRect(x, y, 3, h)
@@ -214,30 +225,27 @@ function paintStrip(record: StripRecord): void {
     paintPanel(ctx, sponsor, i * pw, 0, pw, h)
   }
   paintLedGrain(ctx, w, h)
-  record.texture.needsUpdate = true
+  refreshStripTexture(record)
 }
 
-function paintStandPanel(sponsor: SponsorDef, w: number, h: number, anisotropy: number): THREE.CanvasTexture {
-  const { canvas, ctx } = makeCanvas(w, h)
-  paintPanel(ctx, sponsor, 0, 0, w, h)
-  paintLedGrain(ctx, w, h)
-  const texture = new THREE.CanvasTexture(canvas)
-  configureTexture(texture, anisotropy)
-  return texture
-}
-
-function stripSize(length: number): { w: number; h: number } {
+function stripSize(length: number): { w: number; h: number; panels: number } {
   const panels = Math.max(1, Math.round(length / PANEL_M))
-  const w = Math.min(MAX_STRIP_W, Math.max(1024, panels * 1024))
-  return { w, h: STRIP_H }
+  let w = 1024
+  while (w < panels * 256 && w < MAX_STRIP_W) w *= 2
+  return { w: Math.min(MAX_STRIP_W, w), h: STRIP_H, panels }
+}
+
+function refreshStripTexture(record: StripRecord): void {
+  record.texture.needsUpdate = true
+  record.texture.repeat.set(1, 1)
+  record.texture.offset.set(0, 0)
 }
 
 function loadLogo(file: string): Promise<void> {
   return new Promise((resolve) => {
     const img = new Image()
-    img.decoding = 'async'
     img.onload = () => {
-      logoImages.set(file, img)
+      if (img.naturalWidth > 0) logoImages.set(file, img)
       resolve()
     }
     img.onerror = () => resolve()
@@ -246,13 +254,20 @@ function loadLogo(file: string): Promise<void> {
 }
 
 function requestLogos(onReady: () => void): void {
+  const files = [...SPONSORS_2026.map((s) => s.file), CLUB_PANEL.file]
   if (logosRequested) {
     if (logoImages.size > 0) onReady()
     return
   }
   logosRequested = true
-  const files = [...SPONSORS_2026.map((s) => s.file), CLUB_PANEL.file]
-  void Promise.all(files.map(loadLogo)).then(onReady)
+  void Promise.all(files.map(loadLogo)).then(() => {
+    if (logoImages.size === 0) {
+      logosRequested = false
+      window.setTimeout(() => requestLogos(onReady), 600)
+      return
+    }
+    onReady()
+  })
 }
 
 function perimeterRuns(): RunSpec[] {
@@ -456,7 +471,7 @@ export function buildPerimeterBoards(root: THREE.Group): PerimeterBoardKit {
     anisotropy,
   }
 
-  requestLogos(() => {
+  const repaintBoards = () => {
     strips.forEach(paintStrip)
     kit.standTextures.forEach((texture) => {
       const canvas = texture.image as HTMLCanvasElement
@@ -469,7 +484,10 @@ export function buildPerimeterBoards(root: THREE.Group): PerimeterBoardKit {
       paintLedGrain(ctx, canvas.width, canvas.height)
       texture.needsUpdate = true
     })
-  })
+  }
+  requestLogos(repaintBoards)
+  window.setTimeout(repaintBoards, 400)
+  window.setTimeout(repaintBoards, 1400)
 
   return kit
 }
@@ -501,33 +519,7 @@ function hideNamed(root: THREE.Object3D, names: string[]): void {
   })
 }
 
-function addStandPanel(
-  parent: THREE.Object3D,
-  kit: PerimeterBoardKit,
-  sponsor: SponsorDef,
-  width: number,
-  height: number,
-  u: number,
-  v: number,
-  y: number,
-  face: BoardFace,
-): void {
-  const texture = paintStandPanel(sponsor, 1024, 256, kit.anisotropy)
-  texture.userData.sponsorId = sponsor.id
-  kit.standTextures.push(texture)
-  const material = ledMaterial(texture)
-  material.emissiveIntensity = 0.18
-  kit.ledBoards.push({ material })
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material)
-  mesh.name = `Stand_Sponsor_${sponsor.id}`
-  mesh.position.copy(pitchToWorld(u, v, y))
-  mesh.quaternion.copy(runQuaternion(face, false))
-  mesh.castShadow = false
-  mesh.receiveShadow = true
-  parent.add(mesh)
-}
-
-export function applyStandSponsorLogos(model: THREE.Object3D, kit: PerimeterBoardKit): void {
+export function applyStandSponsorLogos(model: THREE.Object3D): void {
   hideNamed(model, [
     'Oriente_SponsorText_0',
     'Oriente_SponsorText_1',
@@ -540,40 +532,7 @@ export function applyStandSponsorLogos(model: THREE.Object3D, kit: PerimeterBoar
     'Norte_BannerText_2',
     'Norte_BannerText_3',
     'CabeceraSur_BannerText',
+    'CabeceraSur_SignText_1',
+    'CabeceraSur_SignText_2',
   ])
-
-  const overlay = new THREE.Group()
-  overlay.name = 'Stand_Sponsor_Logos'
-  model.add(overlay)
-
-  const orienteSponsors = [
-    SPONSORS_2026[2],
-    SPONSORS_2026[8],
-    SPONSORS_2026[0],
-    CLUB_PANEL,
-    SPONSORS_2026[1],
-    SPONSORS_2026[3],
-  ]
-  orienteSponsors.forEach((sponsor, i) => {
-    const uc = -46.5 + i * 18.6
-    addStandPanel(overlay, kit, sponsor, 14.6, 2.35, uc, ORI_BACK - 0.22, ORI_TOP + 1.9, 'wnw')
-  })
-
-  const norteSponsors = [SPONSORS_2026[8], SPONSORS_2026[0], SPONSORS_2026[5], CLUB_PANEL]
-  norteSponsors.forEach((sponsor, i) => {
-    const vc = -24 + i * 16
-    addStandPanel(overlay, kit, sponsor, 12.2, 2.15, PN_BACK - 0.2, vc, PN_TOP + 1.8, 'ssw')
-  })
-
-  addStandPanel(
-    overlay,
-    kit,
-    SPONSORS_2026[8],
-    18.5,
-    3.6,
-    -(HALF_L + 11.42),
-    9.4,
-    8.1,
-    'nne',
-  )
 }
