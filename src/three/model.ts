@@ -151,7 +151,7 @@ function collectFloodLamps(root: THREE.Object3D): THREE.MeshStandardMaterial[] {
     materialsOf(obj).forEach((material) => {
       if (!(material instanceof THREE.MeshStandardMaterial)) return
       if (material.name !== 'Floodlight_LED_Lamp') return
-      material.emissive = new THREE.Color('#fff4cc')
+      material.emissive = new THREE.Color('#e0f2fe')
       material.emissiveIntensity = 0
       material.roughness = 0.22
       material.metalness = 0.08
