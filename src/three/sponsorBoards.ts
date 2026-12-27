@@ -93,9 +93,11 @@ function faceAxes(face: BoardFace): { facing: THREE.Vector3; right: THREE.Vector
     return { facing: vecFromPitch(ESE, -1), right: vecFromPitch(LONG, -1), outward: vecFromPitch(ESE) }
   }
   if (face === 'nne') {
-    return { facing: vecFromPitch(LONG), right: vecFromPitch(ESE), outward: vecFromPitch(LONG, -1) }
+    // Right-handed basis: local +X is the pitch viewer's right (−v / Occidente).
+    return { facing: vecFromPitch(LONG), right: vecFromPitch(ESE, -1), outward: vecFromPitch(LONG, -1) }
   }
-  return { facing: vecFromPitch(LONG, -1), right: vecFromPitch(ESE, -1), outward: vecFromPitch(LONG) }
+  // ssw: local +X is the pitch viewer's right (+v / Oriente).
+  return { facing: vecFromPitch(LONG, -1), right: vecFromPitch(ESE), outward: vecFromPitch(LONG) }
 }
 
 function runQuaternion(face: BoardFace, tilted: boolean): THREE.Quaternion {
@@ -140,7 +142,7 @@ function ledMaterial(texture: THREE.CanvasTexture): THREE.MeshStandardMaterial {
     emissiveIntensity: 0.22,
     roughness: 0.42,
     metalness: 0,
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,

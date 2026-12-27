@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { ESE, HALF_L, LONG, pitchToWorld } from './frame'
+import { HALF_L, pitchToWorld, yawFromPitch } from './frame'
 import { safetyNetTexture } from './textures'
 
 export interface Fidelity2026Handles {
@@ -66,28 +66,15 @@ function roofProfile(t: number, south: boolean): number {
   return 11.6 + 1.2 * Math.sin(Math.PI * (0.1 + 0.8 * t)) + 0.6 * t
 }
 
-function vecFromPitch(axis: THREE.Vector2, sign = 1): THREE.Vector3 {
-  return new THREE.Vector3(axis.x * sign, 0, axis.y * sign)
-}
-
 function faceQuaternion(face: Face): THREE.Quaternion {
-  let facing: THREE.Vector3
-  let right: THREE.Vector3
-  if (face === 'ese') {
-    facing = vecFromPitch(ESE)
-    right = vecFromPitch(LONG)
-  } else if (face === 'wnw') {
-    facing = vecFromPitch(ESE, -1)
-    right = vecFromPitch(LONG, -1)
-  } else if (face === 'nne') {
-    facing = vecFromPitch(LONG)
-    right = vecFromPitch(ESE)
-  } else {
-    facing = vecFromPitch(LONG, -1)
-    right = vecFromPitch(ESE, -1)
-  }
-  const basis = new THREE.Matrix4().makeBasis(right, new THREE.Vector3(0, 1, 0), facing)
-  return new THREE.Quaternion().setFromRotationMatrix(basis)
+  // Same yaw convention as world.placeFacing: local +Z faces the named side,
+  // local +X is the viewer's right when looking in from the pitch.
+  const yaw = yawFromPitch()
+  let ry = yaw
+  if (face === 'ssw') ry = yaw + Math.PI
+  else if (face === 'ese') ry = yaw - Math.PI / 2
+  else if (face === 'wnw') ry = yaw + Math.PI / 2
+  return new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry)
 }
 
 function makeCanvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
@@ -330,7 +317,7 @@ function bannerMaterial(texture: THREE.CanvasTexture, extras: THREE.MeshStandard
     map: texture,
     roughness: 0.46,
     metalness: 0.04,
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
@@ -488,7 +475,7 @@ function addOrienteFrieze(group: THREE.Group): void {
 
 function addCabeceraSur(group: THREE.Group): void {
   const tarpTex = canvasMap(paintSurTarp, 2048, 1024)
-  const tarpMat = bannerMaterial(tarpTex, { roughness: 0.58, side: THREE.DoubleSide })
+  const tarpMat = bannerMaterial(tarpTex, { roughness: 0.58, side: THREE.FrontSide })
   const positions: number[] = []
   const uvs: number[] = []
   const indices: number[] = []
