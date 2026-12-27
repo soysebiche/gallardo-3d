@@ -25,7 +25,18 @@ export interface SectorDef {
   note: string
 }
 
-export const SPONSORS = ['1xBet', 'Alkofarma', 'GWM', 'Puma', 'Caja Piura', 'Sporting Cristal'] as const
+export const SPONSORS = [
+  'PUMA',
+  '1XBET',
+  'CAJA PIURA',
+  'GWM',
+  'PagoEfectivo',
+  'Alkofarma',
+  'ALTOS',
+  'SPORADE',
+  'CRISTAL',
+  'JetSMART',
+] as const
 
 export const SECTORS: SectorDef[] = [
   { id: 'experienscia-platino', tribuna: 'Occidente', name: 'ExperienSCia Platino', rows: 2, seats: 12, note: 'Experiencia premium en palcos de Occidente. Filas y asientos estimados.' },

@@ -30,7 +30,7 @@ Verificado con OpenStreetMap y fuentes del blueprint:
 - Huella de tribunas, Río Rímac, Vía de Evitamiento, Línea Amarilla y Puente del Ejército
 - Sol con `suncalc` en `America/Lima`
 - Sectores de venta citados desde Joinnus
-- Sponsors 2026: 1xBet, Alkofarma, GWM, Puma, Caja Piura, Sporting Cristal
+- Sponsors 2026: PUMA, 1XBET, Caja Piura, GWM, PagoEfectivo, Alkofarma, ALTOS, Sporade, Cristal y JetSMART
 
 Aproximado:
 
@@ -56,7 +56,7 @@ Novedades v1.3:
 - Fachada con vanos celeste/blanco, accesos Occidente, Oriente y Popular Norte, toldos y escudos
 - Banquillos arqueados celeste/naranja, área técnica, mesa del cuarto árbitro y banderines
 - Cabinas de prensa, Palco Platino y ExperienSCia Platino con frentes de vidrio
-- Vallas LED 2026: 1xBet, Alkofarma, GWM, Puma, Caja Piura y Sporting Cristal
+- Vallas LED perimetrales con logos oficiales 2026, marcos de aluminio, inclinación de cámara y huecos en banquillos, banderines y túnel
 - Compartir abre un panel con enlace, foto HD sin interfaz y video de cámara, con butaca opcional en el deep link
 - Ambiente procedural: brisa de Lima o hinchada según Día de partido
 
