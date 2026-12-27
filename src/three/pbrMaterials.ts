@@ -606,14 +606,13 @@ function upgradeOne(mesh: THREE.Mesh, material: THREE.Material): THREE.Material 
   }
 
   if (matName === 'Dugout_Celeste_Canopy' || matName === 'Dugout_Orange_Canopy') {
-    const celeste = matName === 'Dugout_Celeste_Canopy'
-    const maps = canopyMaps(celeste ? [90, 180, 214] : [214, 140, 78])
+    const maps = canopyMaps([249, 115, 22])
     const canopy = new THREE.MeshPhysicalMaterial({
       name: matName,
       map: maps.map,
       roughnessMap: maps.roughnessMap,
       normalMap: maps.normalMap,
-      color: celeste ? 0xbfe9fb : 0xffd7b0,
+      color: 0xf97316,
       metalness: 0.04,
       roughness: 0.16,
       transmission: 0.42,

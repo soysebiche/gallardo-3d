@@ -28,6 +28,7 @@ import {
 import { buildMemorial, type MemorialHandles } from './memorial'
 import { buildUrbanContext } from './urban'
 import { buildCrowd, type CrowdHandles } from './crowd'
+import { applyFidelity2026, type Fidelity2026Handles } from './fidelity2026'
 
 export interface SeatRecord {
   id: string
@@ -57,6 +58,7 @@ export interface WorldHandles {
   ledBoards: LedBoardHandle[]
   boardKit: PerimeterBoardKit
   setBoardAnisotropy: (value: number) => void
+  fidelity: Fidelity2026Handles | null
   scoreboard: THREE.MeshStandardMaterial | null
   interiorBlockers: THREE.Object3D[]
   interiors: THREE.Group
@@ -678,6 +680,7 @@ export function buildWorld(): WorldHandles {
     ledBoards: boardKit.ledBoards,
     boardKit,
     setBoardAnisotropy: (value) => setPerimeterAnisotropy(boardKit, value),
+    fidelity: null,
     scoreboard: null,
     interiorBlockers,
     interiors,
@@ -685,7 +688,8 @@ export function buildWorld(): WorldHandles {
     pitch,
     attachModel: (model) => {
       root.add(model)
-      applyStandSponsorLogos(model, boardKit)
+      applyStandSponsorLogos(model)
+      handles.fidelity = applyFidelity2026(model)
       model.traverse((obj) => {
         if (!(obj instanceof THREE.Mesh)) return
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material]

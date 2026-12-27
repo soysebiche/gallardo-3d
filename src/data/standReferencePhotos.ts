@@ -43,6 +43,36 @@ export const STAND_REFERENCE_PHOTOS: StandReferencePhoto[] = [
     isExactSeatPov: false,
   },
   {
+    id: 'occidente-techo-2026',
+    src: '/references/occidente-techo-2026.jpg',
+    title: 'Techo de Occidente con fascia Caja Piura (2026)',
+    stand: 'Occidente',
+    caption: 'Foto real 2026 de la tribuna Occidente: fascia azul marino con Caja Piura, cerchas blancas y banquillos Gatorade naranja.',
+    sourceLabel: 'Referencia verificada 2026 · Estadio Alberto Gallardo',
+    sourceUrl: '/references/occidente-techo-2026.jpg',
+    isExactSeatPov: false,
+  },
+  {
+    id: 'oriente-frieze-2026',
+    src: '/references/oriente-frieze-2026.jpg',
+    title: 'Friso superior de Oriente (2026)',
+    stand: 'Oriente',
+    caption: 'Foto real 2026 de la tribuna Oriente: muro celeste, friso “El club que nació campeón”, Caja Piura y graderío descubierto.',
+    sourceLabel: 'Referencia verificada 2026 · Estadio Alberto Gallardo',
+    sourceUrl: '/references/oriente-frieze-2026.jpg',
+    isExactSeatPov: false,
+  },
+  {
+    id: 'noche-iluminacion-nov2026',
+    src: '/references/noche-iluminacion-nov2026.jpg',
+    title: 'Iluminación nocturna de noviembre 2026',
+    stand: 'General',
+    caption: 'Foto real de noviembre 2026: torres LED blancas encendidas, tribuna Oriente llena y banquillo Gatorade sobre la banda.',
+    sourceLabel: 'Referencia verificada noviembre 2026 · Estadio Alberto Gallardo',
+    sourceUrl: '/references/noche-iluminacion-nov2026.jpg',
+    isExactSeatPov: false,
+  },
+  {
     id: 'popular-norte-partido',
     src: '/references/popular-norte-partido.jpg',
     title: 'Vista desde Popular Norte en recibimiento',
@@ -76,7 +106,7 @@ export const STAND_REFERENCE_PHOTOS: StandReferencePhoto[] = [
 
 const PRIMARY_PHOTO_ID: Record<StandPhotoStand, string> = {
   Occidente: 'occidente-central',
-  Oriente: 'estadio-panoramica-cristal-tv',
+  Oriente: 'oriente-frieze-2026',
   'Popular Norte': 'popular-norte-partido',
   General: 'panoramica-aerea-gallardo',
 }

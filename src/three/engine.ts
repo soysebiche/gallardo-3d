@@ -1888,8 +1888,9 @@ export class GallardoEngine {
       board.material.emissiveIntensity = boardGlow
     })
     this.world.floodLamps.forEach((lamp) => {
-      lamp.emissiveIntensity = this.nightMix * 3.6
+      lamp.emissiveIntensity = this.nightMix * 4.4
     })
+    this.world.fidelity?.setNightMix(this.nightMix)
     this.world.waterUniforms.uTime.value += dt
     if (this.occupancy !== 'vacio') {
       const t = this.world.waterUniforms.uTime.value

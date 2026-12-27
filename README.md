@@ -35,13 +35,13 @@ Verificado con OpenStreetMap y fuentes del blueprint:
 Aproximado:
 
 - Alturas de tribunas, interiores, butacas y numeración de filas/asientos
-- El modo Noche usa torres estilizadas: el Gallardo no tiene iluminación artificial permanente documentada
+- El modo Noche usa las 4 torres LED blancas documentadas en las fotos de noviembre 2026
 
 Calibrado en v1.1 con fotos aéreas, satélite y vistas de tribuna:
 
 - Solo tres tribunas operativas: Occidente, Oriente y Popular Norte
-- Cabecera Sur cerrada: talud celeste, letrero del estadio y banderola CRISTAL
-- Techo blanco curvo de Occidente, escaleras amarillas de Oriente y arcos amarillos del Puente del Ejército
+- Cabecera Sur cerrada: lona gigante 2026 con 1XBET, escudo y mural de Alberto Gallardo
+- Techo de Occidente con fascia azul marino Caja Piura, banquillos Gatorade y arcos amarillos del Puente del Ejército
 
 Novedades v1.2:
 
@@ -76,6 +76,7 @@ Novedades v2.1:
 Novedades v3.0:
 
 - Casco v3 con fachada Occidente, letreros legibles, barandas y 4 torres de iluminación
+- Fidelidad visual 2026 calibrada con fotos reales: fascia Occidente Caja Piura, friso Oriente, lona de Cabecera Sur, muro Popular Norte, banquillos Gatorade y torres LED
 - Terreno satelital 720×720 m con recorte del barranco y del cauce del Rímac
 - 305 edificios reales de OpenStreetMap alineados 1:1 con la ortofoto
 - Atribución: Satélite: Esri World Imagery · Edificios: © OpenStreetMap contributors
@@ -87,6 +88,6 @@ Novedades v3.0:
 - ¿Me da el sol? incluye cielo de Lima: Despejado, Nublado (panza de burro) y Garúa, con clima real opcional vía Open-Meteo. La sombra del techo sigue siendo geométrica; el cielo cambia el confort, la luz 3D y la llovizna
 - Visibilidad desde la grada: aforo Vacío / Medio / Lleno, filas de adelante sentadas o de pie, y un indicador geométrico de sightline en Mi butaca. La butaca propia queda libre para que la cabeza 3D no tape la cámara
 - Comparar: vista 3D partida con dos cámaras en el mismo canvas WebGL, sol/sombra sincronizados y precios verificados del Abono Socio PaSCión 2027. En escritorio el corte es lado a lado; en el teléfono, arriba y abajo
-- Foto real: seis fotografías verificadas del Estadio Alberto Gallardo junto a la vista 3D de Mi butaca. Occidente y Popular Norte tienen vistas desde la tribuna; Oriente se muestra con una panorámica honesta porque aún no hay una foto POV desde esa grada
+- Foto real: fotografías verificadas del Estadio Alberto Gallardo junto a la vista 3D de Mi butaca, incluidas tomas 2026 del techo de Occidente, el friso de Oriente y la iluminación nocturna de noviembre 2026
 - Césped / Bajar al césped: primera persona a 1,72 m sobre el campo real, con balón, regate, disparo y detección de gol en los arcos Norte y Sur. Atajo `G`
 - Modo partido: simulación continua y liviana (celestes vs. rival) visible desde cualquier butaca; se oculta en Goles 3D y en el modo Césped
