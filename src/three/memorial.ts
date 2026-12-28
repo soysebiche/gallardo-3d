@@ -2,9 +2,9 @@ import * as THREE from 'three'
 import { pitchToWorld, yawFromPitch } from './frame'
 import { canvasTexture, concreteMaps, applyPbr } from './textures'
 
-/** Occidente plaza, just outside the main façade and clear of parking cars. */
-export const MEMORIAL_U = 0
-export const MEMORIAL_V = -85.4
+/** Occidente sidewalk plaza, south of the Street View gates and clear of the avenue. */
+export const MEMORIAL_U = -47.2
+export const MEMORIAL_V = -77.35
 export const MEMORIAL_GROUND_Y = -0.016
 export const MEMORIAL_WALK_RADIUS = 4.7
 
@@ -363,13 +363,13 @@ export function buildMemorial(): MemorialHandles {
     heroPose: (mobile: boolean) => {
       if (mobile) {
         return {
-          position: pitchToWorld(0.15, -96.8, 10.4),
-          target: pitchToWorld(0, -84.9, 2.15),
+          position: pitchToWorld(-47.0, -90.4, 10.4),
+          target: pitchToWorld(-47.2, -76.8, 2.15),
         }
       }
       return {
-        position: pitchToWorld(3.1, -96.6, 4.55),
-        target: pitchToWorld(0.35, -84.7, 2.35),
+        position: pitchToWorld(-43.6, -89.2, 4.55),
+        target: pitchToWorld(-47.0, -76.8, 2.35),
       }
     },
     contains: (object: THREE.Object3D) => {
