@@ -56,7 +56,7 @@ export const SECTORS: SectorDef[] = [
 
 export const POIS: Poi[] = [
   { id: 'aerea', n: 1, name: 'Vista Aérea', category: 'Exterior', blurb: 'El Gallardo completo, con el eje del campo a 30° NNE–SSW y el Rímac al sur y al oeste.', u: -8, v: -168, y: 136, lookU: 4, lookV: 18, lookY: 2 },
-  { id: 'fachada', n: 2, name: 'Fachada Principal', category: 'Exterior', blurb: 'Acceso por Occidente, con estacionamiento, muros celestes y edificios bajos.', u: 4, v: -96, y: 9.4, lookU: 0, lookV: -68, lookY: 4.2 },
+  { id: 'fachada', n: 2, name: 'Fachada Principal', category: 'Exterior', blurb: 'Entrada de Occidente sobre la avenida: fascia celeste SPORTING CRISTAL / ESTADIO ALBERTO GALLARDO, mayólica, puertas 6–10 y viaducto de Evitamiento.', u: 20, v: -97.2, y: 5.6, lookU: 6, lookV: -73.8, lookY: 3.8 },
   { id: 'rimac', n: 3, name: 'Río Rímac y Barranco', category: 'Exterior', blurb: 'El barranco baja hacia el Rímac detrás de la cabecera Sur cerrada.', u: -48, v: 42, y: 16, lookU: -110, lookV: 10, lookY: -10 },
   { id: 'puente', n: 4, name: 'Puente del Ejército', category: 'Exterior', blurb: 'Arcos amarillos del puente sobre el Rímac, al oriente del estadio.', u: 48, v: 118, y: 22, lookU: 8, lookV: 210, lookY: 4 },
   { id: 'evitamiento', n: 5, name: 'Vía de Evitamiento', category: 'Exterior', blurb: 'Viaducto de la vía expresa al norte-noreste, con pilares apoyados en el terreno.', u: 92, v: -28, y: 18, lookU: 168, lookV: -42, lookY: 3 },
@@ -76,7 +76,7 @@ export const POIS: Poi[] = [
   { id: 'tunel', n: 19, name: 'Túnel de Vestuarios', category: 'Dentro', blurb: 'Aproximado: el GLB v2.0 no modela interiores. Desde el césped se mira la boca del túnel; Caminar entra al volumen estimado.', u: 0, v: -33.5, y: 2.4, lookU: 0, lookV: -42, lookY: 1.6 },
   { id: 'vestuario', n: 20, name: 'Vestuario Local', category: 'Dentro', blurb: 'Aproximado: el vestuario no está en el GLB. La vista orbital queda en el concourse detrás de Occidente; Caminar entra al volumen estimado.', u: 10, v: -62.5, y: 3.4, lookU: 0, lookV: -56, lookY: 3.2 },
   { id: 'acceso', n: 21, name: 'Sala / Acceso Jugadores', category: 'Dentro', blurb: 'Aproximado: antesala entre el vestuario y el túnel. El volumen interior solo se recorre en primera persona.', u: 8, v: -60.5, y: 3.2, lookU: 0, lookV: -64, lookY: 1.8 },
-  { id: 'homenaje', n: 22, name: 'Homenaje a Alberto Gallardo · #11', category: 'Exterior', blurb: 'Memorial 3D en la explanada de Occidente dedicado a Alberto "El Jet" Gallardo, ídolo celeste y nombre del estadio.', u: 0, v: -85.4, y: 5.4, lookU: 0, lookV: -74, lookY: 5.2 },
+  { id: 'homenaje', n: 22, name: 'Homenaje a Alberto Gallardo · #11', category: 'Exterior', blurb: 'Memorial 3D en la plaza de vereda de Occidente dedicado a Alberto "El Jet" Gallardo, ídolo celeste y nombre del estadio.', u: -43.4, v: -88.8, y: 5.2, lookU: -47.2, lookV: -77.0, lookY: 3.2 },
 ]
 
 export const TOUR_IDS = ['aerea', 'fachada', 'rimac', 'occidente', 'techo', 'tunel', 'vestuario', 'centro', 'oriente', 'norte', 'marcador', 'puente']
@@ -94,7 +94,7 @@ export interface WalkSpot {
 }
 
 export const WALK_SPOTS: WalkSpot[] = [
-  { id: 'explanada', name: 'Explanada Exterior', u: 0, v: -78, lookU: 0, lookV: -62, lookY: 4.5 },
+  { id: 'explanada', name: 'Explanada Exterior', u: 0, v: -76.6, lookU: 0, lookV: -73.4, lookY: 4.2 },
   { id: 'tunel', name: 'Túnel (aprox.)', u: 0, v: -42.5, lookU: 0, lookV: -18, lookY: 1.6 },
   { id: 'vestuario', name: 'Vestuario (aprox.)', u: 0, v: -64.2, lookU: 0, lookV: -58, lookY: 1.8 },
   { id: 'borde', name: 'Borde de Cancha', u: 0, v: -34.2, lookU: 0, lookV: 0, lookY: 1.2 },

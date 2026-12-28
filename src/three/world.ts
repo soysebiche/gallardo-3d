@@ -29,6 +29,7 @@ import { buildMemorial, type MemorialHandles } from './memorial'
 import { buildUrbanContext } from './urban'
 import { buildCrowd, type CrowdHandles } from './crowd'
 import { applyFidelity2026, type Fidelity2026Handles } from './fidelity2026'
+import { buildExterior, type ExteriorHandles } from './exterior'
 
 export interface SeatRecord {
   id: string
@@ -59,6 +60,7 @@ export interface WorldHandles {
   boardKit: PerimeterBoardKit
   setBoardAnisotropy: (value: number) => void
   fidelity: Fidelity2026Handles | null
+  exterior: ExteriorHandles
   scoreboard: THREE.MeshStandardMaterial | null
   interiorBlockers: THREE.Object3D[]
   interiors: THREE.Group
@@ -646,6 +648,24 @@ function floodlightHeads(): THREE.Vector3[] {
   ]
 }
 
+function hideFloatingWhitePlanes(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh) || !obj.visible) return
+    const world = new THREE.Box3().setFromObject(obj)
+    const size = new THREE.Vector3()
+    world.getSize(size)
+    const thin = Math.min(size.x, size.y, size.z) < 0.22
+    const wide = Math.max(size.x, size.z) > 2.2
+    const floating = world.min.y > 7
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
+    const blankWhite = mats.some((material) => {
+      if (!(material instanceof THREE.MeshStandardMaterial) && !(material instanceof THREE.MeshBasicMaterial)) return false
+      return material.color.r > 0.92 && material.color.g > 0.92 && material.color.b > 0.92 && !material.map
+    })
+    if (thin && wide && floating && blankWhite) obj.visible = false
+  })
+}
+
 export function buildWorld(): WorldHandles {
   const root = new THREE.Group()
   const occluders: THREE.Object3D[] = []
@@ -661,6 +681,8 @@ export function buildWorld(): WorldHandles {
   const surroundings = buildSurroundings(root)
   const memorial = buildMemorial()
   root.add(memorial.root)
+  const exterior = buildExterior()
+  root.add(exterior.group)
   const floodPositions = floodlightHeads()
 
   const handles: WorldHandles = {
@@ -681,6 +703,7 @@ export function buildWorld(): WorldHandles {
     boardKit,
     setBoardAnisotropy: (value) => setPerimeterAnisotropy(boardKit, value),
     fidelity: null,
+    exterior,
     scoreboard: null,
     interiorBlockers,
     interiors,
@@ -690,6 +713,8 @@ export function buildWorld(): WorldHandles {
       root.add(model)
       applyStandSponsorLogos(model)
       handles.fidelity = applyFidelity2026(model)
+      exterior.hideReplacedModelParts(model)
+      hideFloatingWhitePlanes(root)
       model.traverse((obj) => {
         if (!(obj instanceof THREE.Mesh)) return
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material]

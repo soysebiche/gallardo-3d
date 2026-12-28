@@ -1891,6 +1891,8 @@ export class GallardoEngine {
       lamp.emissiveIntensity = this.nightMix * 4.4
     })
     this.world.fidelity?.setNightMix(this.nightMix)
+    const duskMix = this.preset === 'atardecer' ? Math.max(this.nightMix, 0.78) : this.nightMix
+    this.world.exterior.setNightMix(duskMix)
     this.world.waterUniforms.uTime.value += dt
     if (this.occupancy !== 'vacio') {
       const t = this.world.waterUniforms.uTime.value
