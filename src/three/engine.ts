@@ -36,6 +36,8 @@ import {
 import { type OccupancyLevel } from './crowd'
 import { estimateSightline, type SightlineReport } from './sightline'
 import { buildWorld, type SeatRecord, type WorldHandles } from './world'
+import { createNightShow, staggeredTowerMix, type NightShowHandles } from './nightShow'
+import { isOccidenteRoofObject } from './roofToggle'
 
 export type LightPreset = 'dia' | 'tarde' | 'atardecer' | 'noche'
 export type ViewMode = '3d' | '2d'
@@ -156,6 +158,29 @@ export class GallardoEngine {
   private drizzle: GaruaDrizzle
   private nightMix = 0
   private targetNight = 0
+  private nightSeq = 0
+  private nightAnim = false
+  private lastDayPreset: LightPreset = 'tarde'
+  private nightShow: NightShowHandles
+  private roofVisible = true
+  private lightFrom = {
+    sun: 2.15,
+    hemi: 0.56,
+    ambient: 0.08,
+    exposure: 0.94,
+    sunColor: new THREE.Color('#ffe2b8'),
+    hemiColor: new THREE.Color('#d7ecf8'),
+    groundColor: new THREE.Color('#8a7358'),
+  }
+  private lightTo = {
+    sun: 2.15,
+    hemi: 0.56,
+    ambient: 0.08,
+    exposure: 0.94,
+    sunColor: new THREE.Color('#ffe2b8'),
+    hemiColor: new THREE.Color('#d7ecf8'),
+    groundColor: new THREE.Color('#8a7358'),
+  }
   private onHeading: (heading: number) => void
   private onPins: GallardoEngineOptions['onPins']
   private canvas: HTMLCanvasElement
@@ -312,8 +337,11 @@ export class GallardoEngine {
     this.sun.shadow.camera.bottom = -170
     this.sun.shadow.bias = this.mobile ? -0.0005 : -0.0003
     this.sun.shadow.normalBias = this.mobile ? 0.08 : 0.04
-    this.hemi.groundColor.set('#8a7358')
+    this.sun.shadow.intensity = 1
+    this.hemi.groundColor.set('#9a7d5c')
     this.scene.add(this.sun, this.sun.target, this.hemi, this.ambient)
+    this.nightShow = createNightShow(this.world.floodPositions)
+    this.scene.add(this.nightShow.group)
 
     this.world.floodPositions.forEach((pos) => {
       const spot = new THREE.SpotLight(0xfff6dd, 0, 220, Math.PI / 4.2, 0.45, 1.0)
@@ -339,6 +367,7 @@ export class GallardoEngine {
     cancelAnimationFrame(this.raf)
     this.controls.dispose()
     this.atmosphere.dispose()
+    this.nightShow.dispose()
     this.drizzle.dispose()
     this.goalReplay.dispose()
     this.pitchPlay.dispose()
@@ -678,6 +707,16 @@ export class GallardoEngine {
       this.minutes = typeof value === 'number' ? value : this.minutes
     }
     this.applySun(false)
+  }
+
+  setOccidenteRoofVisible(visible: boolean): void {
+    this.roofVisible = visible
+    this.world.setOccidenteRoofVisible(visible)
+    this.nightShow.setRoofVisible(visible)
+  }
+
+  isOccidenteRoofVisible(): boolean {
+    return this.roofVisible
   }
 
   setWeather(weather: LimaSky): void {
@@ -1145,7 +1184,10 @@ export class GallardoEngine {
       origin.y += 0.35
       this.raycaster.set(origin, sun.direction)
       this.raycaster.far = 220
-      const hits = this.raycaster.intersectObjects(this.world.occluders, false)
+      const occluders = this.roofVisible
+        ? this.world.occluders
+        : this.world.occluders.filter((obj) => !isOccidenteRoofObject(obj))
+      const hits = this.raycaster.intersectObjects(occluders, false)
       if (hits.length > 0) blocked++
     }
     if (blocked === 0) return 'directo'
@@ -1199,58 +1241,117 @@ export class GallardoEngine {
     return 'noche'
   }
 
+  private captureLightRig(): void {
+    this.lightFrom.sun = this.sun.intensity
+    this.lightFrom.hemi = this.hemi.intensity
+    this.lightFrom.ambient = this.ambient.intensity
+    this.lightFrom.exposure = this.renderer.toneMappingExposure
+    this.lightFrom.sunColor.copy(this.sun.color)
+    this.lightFrom.hemiColor.copy(this.hemi.color)
+    this.lightFrom.groundColor.copy(this.hemi.groundColor)
+  }
+
+  private computeLightRig(sun: ReturnType<typeof sampleSun>, night: boolean): void {
+    const alt = THREE.MathUtils.clamp(sun.altitude, 0, 1.2)
+    if (this.preset === 'atardecer' || (sun.aboveHorizon && sun.altitude < 0.18)) {
+      this.lightTo.sunColor.set('#ffb077')
+      this.lightTo.sun = 1.78
+      this.lightTo.hemiColor.set('#f0b089')
+      this.lightTo.groundColor.set('#8a5a3a')
+      this.lightTo.exposure = 0.97
+      this.lightTo.hemi = 0.58
+      this.lightTo.ambient = 0.06
+    } else if (this.preset === 'dia') {
+      this.lightTo.sunColor.set('#fff1d6')
+      this.lightTo.sun = 2.28
+      this.lightTo.hemiColor.set('#d4e8f4')
+      this.lightTo.groundColor.set('#9a7d5c')
+      this.lightTo.exposure = 0.84
+      this.lightTo.hemi = 0.52
+      this.lightTo.ambient = 0.04
+    } else {
+      this.lightTo.sunColor.set('#ffe0b0')
+      this.lightTo.sun = 2.08
+      this.lightTo.hemiColor.set('#e4dcc8')
+      this.lightTo.groundColor.set('#8d6e4e')
+      this.lightTo.exposure = 0.93
+      this.lightTo.hemi = 0.58
+      this.lightTo.ambient = 0.06
+    }
+    this.lightTo.sun *= 0.35 + alt
+    if (night) {
+      this.lightTo.sun = 0.05
+      this.lightTo.sunColor.set('#8ea4c8')
+      this.lightTo.hemi = 0.26
+      this.lightTo.hemiColor.set('#7a9bb8')
+      this.lightTo.groundColor.set('#1c1814')
+      this.lightTo.ambient = 0.12
+      this.lightTo.exposure = 1.04
+    }
+  }
+
+  private applyLightRig(rig: typeof this.lightTo): void {
+    this.sun.intensity = rig.sun
+    this.sun.color.copy(rig.sunColor)
+    this.hemi.intensity = rig.hemi
+    this.hemi.color.copy(rig.hemiColor)
+    this.hemi.groundColor.copy(rig.groundColor)
+    this.ambient.intensity = rig.ambient
+    this.renderer.toneMappingExposure = rig.exposure
+    this.baseSunIntensity = rig.sun
+    this.baseHemiIntensity = rig.hemi
+    this.baseAmbientIntensity = rig.ambient
+    this.baseExposure = rig.exposure
+  }
+
+  private lerpLightRig(t: number): void {
+    const k = THREE.MathUtils.clamp(t, 0, 1)
+    this.sun.intensity = THREE.MathUtils.lerp(this.lightFrom.sun, this.lightTo.sun, k)
+    this.sun.color.copy(this.lightFrom.sunColor).lerp(this.lightTo.sunColor, k)
+    this.hemi.intensity = THREE.MathUtils.lerp(this.lightFrom.hemi, this.lightTo.hemi, k)
+    this.hemi.color.copy(this.lightFrom.hemiColor).lerp(this.lightTo.hemiColor, k)
+    this.hemi.groundColor.copy(this.lightFrom.groundColor).lerp(this.lightTo.groundColor, k)
+    this.ambient.intensity = THREE.MathUtils.lerp(this.lightFrom.ambient, this.lightTo.ambient, k)
+    this.renderer.toneMappingExposure = THREE.MathUtils.lerp(this.lightFrom.exposure, this.lightTo.exposure, k)
+    this.baseSunIntensity = this.sun.intensity
+    this.baseHemiIntensity = this.hemi.intensity
+    this.baseAmbientIntensity = this.ambient.intensity
+    this.baseExposure = this.renderer.toneMappingExposure
+  }
+
   private applySun(immediate: boolean): void {
     const sun = sampleSun(limaDate(this.dateIso, this.minutes))
     const night = this.preset === 'noche' || !sun.aboveHorizon
+    const wasNight = this.lastNight
     this.targetNight = night ? 1 : 0
-    if (immediate) this.nightMix = this.targetNight
+    if (!night && this.preset !== 'noche') this.lastDayPreset = this.preset
 
     const dir = sun.direction.clone()
     if (!sun.aboveHorizon) dir.set(0.2, 0.15, 0.3).normalize()
     this.sun.position.copy(dir.multiplyScalar(180))
     this.sun.target.position.set(0, 0, 0)
 
-    const alt = THREE.MathUtils.clamp(sun.altitude, 0, 1.2)
-    if (this.preset === 'atardecer' || (sun.aboveHorizon && sun.altitude < 0.18)) {
-      this.sun.color.set('#ffb077')
-      this.sun.intensity = 1.85
-      this.hemi.color.set('#f0b089')
-      this.hemi.groundColor.set('#8a5a3a')
-      this.renderer.toneMappingExposure = 0.98
-    } else if (this.preset === 'dia') {
-      this.sun.color.set('#fff6e4')
-      this.sun.intensity = 2.35
-      this.hemi.color.set('#c9ecff')
-      this.hemi.groundColor.set('#8a7358')
-      this.renderer.toneMappingExposure = 0.78
-    } else {
-      this.sun.color.set('#ffe2b8')
-      this.sun.intensity = 2.15
-      this.hemi.color.set('#d7ecf8')
-      this.hemi.groundColor.set('#8a7358')
-      this.renderer.toneMappingExposure = 0.94
-    }
-    this.hemi.intensity = this.preset === 'dia' ? 0.46 : 0.56
-    this.ambient.intensity = this.preset === 'dia' ? 0.05 : 0.08
-    this.sun.intensity *= 0.35 + alt
-    if (night) {
-      this.sun.intensity = 0.06
-      this.sun.color.set('#8ea4c8')
-      this.hemi.intensity = 0.28
-      this.hemi.color.set('#8fb4d4')
-      this.hemi.groundColor.set('#1a2420')
-      this.ambient.intensity = 0.16
-      this.renderer.toneMappingExposure = 0.92
-    }
-    this.baseSunIntensity = this.sun.intensity
-    this.baseHemiIntensity = this.hemi.intensity
-    this.baseAmbientIntensity = this.ambient.intensity
-    this.baseExposure = this.renderer.toneMappingExposure
+    this.computeLightRig(sun, night)
     this.lastSunDir.copy(sun.direction)
+
+    if (immediate || night === wasNight) {
+      this.nightAnim = false
+      this.nightSeq = this.targetNight
+      this.nightMix = this.nightSeq
+      this.lastNight = night
+      this.applyLightRig(this.lightTo)
+      this.applyWeatherOverlay()
+      if (this.weatherSettled) this.atmosphere.update(this.preset, sun.direction, night, this.weather)
+      else this.atmosphere.applyWeatherMix(this.cloudMix, this.garuaMix, night, this.preset)
+      this.syncScoreboardGlow(night)
+      return
+    }
+
+    this.captureLightRig()
+    this.nightAnim = true
     this.lastNight = night
     this.applyWeatherOverlay()
-    if (this.weatherSettled) this.atmosphere.update(this.preset, sun.direction, night, this.weather)
-    else this.atmosphere.applyWeatherMix(this.cloudMix, this.garuaMix, night, this.preset)
+    this.atmosphere.setDayNightBlend(this.nightSeq, this.lastDayPreset, sun.direction, this.weather)
     this.syncScoreboardGlow(night)
   }
 
@@ -1277,11 +1378,8 @@ export class GallardoEngine {
     const wet = rain
     this.world.pitch.roughness = THREE.MathUtils.lerp(0.9, 0.38, wet)
     this.world.pitch.metalness = THREE.MathUtils.lerp(0, 0.12, wet)
-    this.world.pitch.color.setRGB(
-      THREE.MathUtils.lerp(1, 0.72, wet),
-      THREE.MathUtils.lerp(1, 0.78, wet),
-      THREE.MathUtils.lerp(1, 0.7, wet),
-    )
+    this.world.turf.setWet(wet)
+    this.world.pitch.color.setRGB(1, 1, 1)
     this.drizzle.setIntensity(rain)
     if (!this.weatherSettled) {
       this.atmosphere.applyWeatherMix(cloud, rain, night, this.preset)
@@ -1861,7 +1959,22 @@ export class GallardoEngine {
     if (this.disposed) return
     this.raf = requestAnimationFrame(this.loop)
     const dt = Math.min(this.clock.getDelta(), 0.1)
-    this.nightMix += (this.targetNight - this.nightMix) * Math.min(1, dt * 2.2)
+    const nightDuration = this.targetNight > this.nightSeq ? 1.5 : 1.05
+    if (this.nightSeq !== this.targetNight) {
+      const dir = this.targetNight > this.nightSeq ? 1 : -1
+      this.nightSeq = THREE.MathUtils.clamp(this.nightSeq + dir * (dt / nightDuration), 0, 1)
+      if (Math.abs(this.nightSeq - this.targetNight) < 0.001) this.nightSeq = this.targetNight
+    }
+    this.nightMix = this.nightSeq
+    if (this.nightAnim) {
+      this.lerpLightRig(this.nightSeq)
+      this.atmosphere.setDayNightBlend(this.nightSeq, this.lastDayPreset, this.lastSunDir, this.weather)
+      if (this.nightSeq === this.targetNight) {
+        this.nightAnim = false
+        this.applyLightRig(this.lightTo)
+        if (this.weatherSettled) this.atmosphere.update(this.preset, this.lastSunDir, this.lastNight, this.weather)
+      }
+    }
     const cloudTarget = this.weather === 'despejado' ? 0 : 1
     const garuaTarget = this.weather === 'garua' ? 1 : 0
     const weatherEase = Math.min(1, dt * 3.1)
@@ -1876,10 +1989,14 @@ export class GallardoEngine {
     }
     this.drizzle.update(dt, this.lastNight || this.nightMix > 0.55)
     const floodPulse = this.reception.floodShimmer()
-    this.floods.forEach((spot) => {
-      spot.intensity = this.nightMix * 92 * floodPulse
+    const goingNight = this.targetNight >= 0.5
+    const floodMixes = this.floods.map((_, index) => staggeredTowerMix(this.nightSeq, index, goingNight) * floodPulse)
+    this.floods.forEach((spot, index) => {
+      spot.intensity = floodMixes[index] * 92
     })
-    this.atmosphere.setNightMix(this.nightMix)
+    this.atmosphere.setHaloMixes(floodMixes)
+    this.nightShow.setSkyMix(this.nightSeq)
+    this.nightShow.setFloodMixes(floodMixes)
     if (this.world.scoreboard) {
       this.world.scoreboard.emissiveIntensity = 0.72 + this.nightMix * 1.35
     }
@@ -1888,9 +2005,10 @@ export class GallardoEngine {
       board.material.emissiveIntensity = boardGlow
     })
     this.world.floodLamps.forEach((lamp) => {
-      lamp.emissiveIntensity = this.nightMix * 4.4
+      const avg = floodMixes.reduce((sum, value) => sum + value, 0) / Math.max(1, floodMixes.length)
+      lamp.emissiveIntensity = avg * 4.4
     })
-    this.world.fidelity?.setNightMix(this.nightMix)
+    this.world.fidelity?.setFloodMixes(floodMixes)
     const duskMix = this.preset === 'atardecer' ? Math.max(this.nightMix, 0.78) : this.nightMix
     this.world.exterior.setNightMix(duskMix)
     this.world.waterUniforms.uTime.value += dt

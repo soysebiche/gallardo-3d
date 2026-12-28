@@ -7,6 +7,7 @@ export interface Fidelity2026Handles {
   floodCones: THREE.Mesh[]
   floodBanks: THREE.MeshStandardMaterial[]
   setNightMix: (mix: number) => void
+  setFloodMixes: (mixes: number[]) => void
 }
 
 type Face = 'nne' | 'ssw' | 'ese' | 'wnw'
@@ -794,6 +795,19 @@ export function applyFidelity2026(model: THREE.Object3D): Fidelity2026Handles {
       floods.glows.forEach((glow) => {
         const mat = glow.material as THREE.SpriteMaterial
         mat.opacity = mix * 0.42
+      })
+    },
+    setFloodMixes: (mixes: number[]) => {
+      floods.banks.forEach((bank, index) => {
+        bank.emissiveIntensity = (mixes[index] ?? 0) * 6.4
+      })
+      floods.cones.forEach((cone, index) => {
+        const mat = cone.material as THREE.ShaderMaterial
+        mat.uniforms.uOpacity.value = (mixes[index] ?? 0) * 0.09
+      })
+      floods.glows.forEach((glow, index) => {
+        const mat = glow.material as THREE.SpriteMaterial
+        mat.opacity = (mixes[index] ?? 0) * 0.46
       })
     },
   }

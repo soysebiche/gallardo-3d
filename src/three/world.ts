@@ -30,6 +30,8 @@ import { buildUrbanContext } from './urban'
 import { buildCrowd, type CrowdHandles } from './crowd'
 import { applyFidelity2026, type Fidelity2026Handles } from './fidelity2026'
 import { buildExterior, type ExteriorHandles } from './exterior'
+import { applyTurfShader, type TurfShaderHandles } from './turfShader'
+import { applyOccidenteRoofVisible } from './roofToggle'
 
 export interface SeatRecord {
   id: string
@@ -66,6 +68,9 @@ export interface WorldHandles {
   interiors: THREE.Group
   memorial: MemorialHandles
   pitch: THREE.MeshStandardMaterial
+  turf: TurfShaderHandles
+  roofVisible: boolean
+  setOccidenteRoofVisible: (visible: boolean) => void
   attachModel: (model: THREE.Object3D) => void
 }
 
@@ -136,7 +141,7 @@ function pitchQuad(length: number, width: number, y: number): THREE.BufferGeomet
   return geo
 }
 
-function buildPitch(root: THREE.Group): THREE.MeshStandardMaterial {
+function buildPitch(root: THREE.Group): TurfShaderHandles {
   const material = applyPbr(grassMaps(), {
     roughness: 0.9,
     metalness: 0,
@@ -145,6 +150,7 @@ function buildPitch(root: THREE.Group): THREE.MeshStandardMaterial {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   })
+  const turf = applyTurfShader(material)
   const grass = new THREE.Mesh(
     pitchQuad(PITCH_L(), PITCH_W(), 0.06),
     material,
@@ -216,7 +222,7 @@ function buildPitch(root: THREE.Group): THREE.MeshStandardMaterial {
   }
 
   addTechnicalArea(root)
-  return material
+  return turf
 }
 
 function addGoal(root: THREE.Group, goalU: number): void {
@@ -671,7 +677,10 @@ export function buildWorld(): WorldHandles {
   const occluders: THREE.Object3D[] = []
   const interiorBlockers: THREE.Object3D[] = []
 
-  const pitch = buildPitch(root)
+  const turf = buildPitch(root)
+  const pitch = turf.material
+  let roofVisible = true
+  let stadiumModel: THREE.Object3D | null = null
   const boardKit = buildPerimeterBoards(root)
   const interiors = buildInteriors(root)
 
@@ -709,12 +718,23 @@ export function buildWorld(): WorldHandles {
     interiors,
     memorial,
     pitch,
+    turf,
+    get roofVisible() {
+      return roofVisible
+    },
+    setOccidenteRoofVisible: (visible: boolean) => {
+      roofVisible = visible
+      applyOccidenteRoofVisible(root, visible)
+      if (stadiumModel) applyOccidenteRoofVisible(stadiumModel, visible)
+    },
     attachModel: (model) => {
+      stadiumModel = model
       root.add(model)
       applyStandSponsorLogos(model)
       handles.fidelity = applyFidelity2026(model)
       exterior.hideReplacedModelParts(model)
       hideFloatingWhitePlanes(root)
+      applyOccidenteRoofVisible(model, roofVisible)
       model.traverse((obj) => {
         if (!(obj instanceof THREE.Mesh)) return
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material]

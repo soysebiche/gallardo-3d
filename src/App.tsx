@@ -78,6 +78,7 @@ export default function App() {
   const [date, setDate] = useState(shared.date || defaultMatchDate())
   const [minutes, setMinutes] = useState(shared.minutes ?? 16 * 60)
   const [ambience, setAmbience] = useState(false)
+  const [roofOn, setRoofOn] = useState(true)
   const [matchday, setMatchday] = useState(shared.matchday === true)
   const [occupancy, setOccupancy] = useState<OccupancyLevel>(shared.matchday === true ? 'medio' : 'vacio')
   const [crowdStanding, setCrowdStanding] = useState(false)
@@ -1977,6 +1978,19 @@ export default function App() {
                 <div className="sheet-chips">
                   <button type="button" className={ambience ? 'on' : ''} aria-pressed={ambience} onClick={() => void toggleAmbience()}>
                     Audio ambiente · {ambience ? 'On' : 'Off'}
+                  </button>
+                  <button
+                    type="button"
+                    className={roofOn ? 'on' : ''}
+                    aria-pressed={roofOn}
+                    onClick={() => {
+                      const next = !roofOn
+                      setRoofOn(next)
+                      engineRef.current?.setOccidenteRoofVisible(next)
+                      trackEvent('occidente_roof_toggle', { enabled: next })
+                    }}
+                  >
+                    Techo Occidente · {roofOn ? 'On' : 'Off'}
                   </button>
                 </div>
                 <button className="primary" onClick={() => {

@@ -13,14 +13,16 @@ export interface AtmosphereHandles {
   applyWeatherMix: (cloudMix: number, garuaMix: number, night: boolean, preset: AtmospherePreset) => void
   settleWeather: (sunDir: THREE.Vector3, preset: AtmospherePreset, night: boolean, weather: LimaSky) => void
   setNightMix: (mix: number) => void
+  setHaloMixes: (mixes: number[]) => void
+  setDayNightBlend: (mix: number, dayPreset: AtmospherePreset, sunDir: THREE.Vector3, weather?: LimaSky) => void
   dispose: () => void
 }
 
 const FOG: Record<AtmospherePreset, { color: number; density: number }> = {
-  dia: { color: 0xc9dbe4, density: 0.00115 },
-  tarde: { color: 0xd3d8d4, density: 0.00128 },
-  atardecer: { color: 0xe0b08c, density: 0.00155 },
-  noche: { color: 0x0b1a28, density: 0.00185 },
+  dia: { color: 0xd5ddd8, density: 0.00122 },
+  tarde: { color: 0xd8d4cc, density: 0.00138 },
+  atardecer: { color: 0xe4b894, density: 0.00162 },
+  noche: { color: 0x101820, density: 0.00195 },
 }
 
 const WEATHER_FOG = {
@@ -181,6 +183,33 @@ export function createAtmosphere(
         const mat = halo.material as THREE.SpriteMaterial
         mat.opacity = mix * 0.48
       })
+    },
+    setHaloMixes: (mixes) => {
+      halos.forEach((halo, index) => {
+        const mat = halo.material as THREE.SpriteMaterial
+        mat.opacity = (mixes[index] ?? 0) * 0.52
+      })
+    },
+    setDayNightBlend: (mix, dayPreset, sunDir, weather = 'despejado') => {
+      const t = THREE.MathUtils.clamp(mix, 0, 1)
+      const dayFog = fogFor(dayPreset, false, weather)
+      const nightFog = fogFor('noche', true, weather)
+      fog.color.copy(new THREE.Color(dayFog.color).lerp(new THREE.Color(nightFog.color), t))
+      fog.density = THREE.MathUtils.lerp(dayFog.density, nightFog.density, t)
+
+      const daySky = skyParams(dayPreset, false, weather)
+      const nightSky = skyParams('noche', true, weather)
+      sky.material.uniforms.turbidity.value = THREE.MathUtils.lerp(daySky.turbidity, nightSky.turbidity, t)
+      sky.material.uniforms.rayleigh.value = THREE.MathUtils.lerp(daySky.rayleigh, nightSky.rayleigh, t)
+      sky.material.uniforms.mieCoefficient.value = THREE.MathUtils.lerp(daySky.mieCoefficient, nightSky.mieCoefficient, t)
+      sky.material.uniforms.mieDirectionalG.value = THREE.MathUtils.lerp(daySky.mieDirectionalG, nightSky.mieDirectionalG, t)
+      const elevation = THREE.MathUtils.lerp(Math.max(0.02, sunDir.y), -0.08, t)
+      const azimuth = Math.atan2(sunDir.x, sunDir.z)
+      const phi = THREE.MathUtils.degToRad(90 - elevation * 90)
+      sky.material.uniforms.sunPosition.value.setFromSphericalCoords(1, phi, azimuth)
+      const weatherDim = weather === 'garua' ? 0.72 : weather === 'nublado' ? 0.84 : 1
+      const dayEnv = (dayPreset === 'atardecer' ? 0.85 : 1) * weatherDim
+      scene.environmentIntensity = THREE.MathUtils.lerp(dayEnv, 0.22, t)
     },
     dispose: () => {
       envTarget?.dispose()

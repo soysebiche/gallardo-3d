@@ -89,6 +89,10 @@ Novedades v3.0:
 - Visibilidad desde la grada: aforo Vacío / Medio / Lleno, filas de adelante sentadas o de pie, y un indicador geométrico de sightline en Mi butaca. La butaca propia queda libre para que la cabeza 3D no tape la cámara
 - Comparar: vista 3D partida con dos cámaras en el mismo canvas WebGL, sol/sombra sincronizados y precios verificados del Abono Socio PaSCión 2027. En escritorio el corte es lado a lado; en el teléfono, arriba y abajo
 - Foto real: fotografías verificadas del Estadio Alberto Gallardo junto a la vista 3D de Mi butaca, incluidas tomas 2026 del techo de Occidente, el friso de Oriente y la iluminación nocturna de noviembre 2026
+- Césped procedural multi-escala: franjas de corte nítidas, variación FBM, desgaste suave en áreas y círculo central, y detalle de briznas que aparece al acercar la cámara
+- Noche coreografiada (~1,5 s): el cielo cruza a noche limeña y las 4 torres LED se encienden en barrido, con rebote cálido bajo el techo de Occidente y uplights en la fachada
+- Tone mapping ACES Filmic con exposición por preset, hemisferio cálido/frío y niebla atmosférica, sin alterar el azimut/elevación solar de `suncalc`
+- Interruptor Techo Occidente en Ambiente para inspeccionar la tribuna desde arriba
 - Navegación canvas-first: barra superior mínima, dock de 4 pilares (Explorar, Butacas, Experiencias, Ambiente) y pines 3D apagados al abrir, para dejar el estadio despejado
 - Césped / Bajar al césped: primera persona a 1,72 m sobre el campo real, con balón, regate, disparo y detección de gol en los arcos Norte y Sur. Atajo `G`
 - Modo partido: simulación continua y liviana (celestes vs. rival) visible desde cualquier butaca; se oculta en Goles 3D y en el modo Césped
